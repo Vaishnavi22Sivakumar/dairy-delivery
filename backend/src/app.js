@@ -18,6 +18,12 @@ function createApp() {
 
   app.get('/health', (_req, res) => res.json({ ok: true, serverTime: new Date().toISOString() }));
 
+  app.use('/auth', require('./routes/auth'));
+  app.use('/me', require('./routes/consumer'));
+  app.use('/payments', require('./routes/payments'));
+  app.use('/rider', require('./routes/rider'));
+  app.use('/admin', require('./routes/admin'));
+
   // Unknown route
   app.use((_req, res) => res.status(404).json({ error: { code: 'not_found', message: 'Route not found' } }));
 
