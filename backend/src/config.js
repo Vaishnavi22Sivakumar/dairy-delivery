@@ -1,5 +1,5 @@
 // Central place for environment configuration.
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 const config = {
   port: Number(process.env.PORT || 4000),
