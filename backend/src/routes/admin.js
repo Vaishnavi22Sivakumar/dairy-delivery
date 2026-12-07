@@ -148,6 +148,8 @@ router.put('/riders/:id/route', ah(async (req, res) => {
   const { rows: [rider] } = await db.query(`SELECT id FROM users WHERE id = $1 AND role = 'rider'`, [riderId]);
   if (!rider) throw notFound('Rider not found');
   await db.withTransaction(async (client) => {
+    // Customers taken off this route become unassigned until put on another.
+    await client.query('UPDATE customers SET rider_id = NULL WHERE rider_id = $1 AND NOT (user_id = ANY($2::int[]))', [riderId, ids]);
     for (let i = 0; i < ids.length; i += 1) {
       await client.query('UPDATE customers SET rider_id = $1, route_order = $2 WHERE user_id = $3', [riderId, i + 1, ids[i]]);
     }
