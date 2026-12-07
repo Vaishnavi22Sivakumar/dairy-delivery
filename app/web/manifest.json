@@ -1,6 +1,6 @@
 {
-    "name": "dairy_app",
-    "short_name": "dairy_app",
+    "name": "Fresh Dairy",
+    "short_name": "Fresh Dairy",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
