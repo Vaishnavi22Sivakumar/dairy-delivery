@@ -77,6 +77,25 @@ CREATE TABLE IF NOT EXISTS addons (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS offers (
+  id          SERIAL PRIMARY KEY,
+  name        TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  -- intro_price:    first N deliveries of a category at a fixed unit price (value = price in paise)
+  -- recharge_bonus: recharge >= min_amount earns a bonus credit (value = bonus paise, or percent if is_percent)
+  type        TEXT NOT NULL CHECK (type IN ('intro_price', 'recharge_bonus')),
+  value       INT NOT NULL,
+  is_percent  BOOLEAN NOT NULL DEFAULT false,
+  min_amount  INT NOT NULL DEFAULT 0,       -- recharge_bonus: minimum recharge, paise
+  category    TEXT,                         -- intro_price: which product category it applies to
+  eligibility TEXT NOT NULL DEFAULT 'all' CHECK (eligibility IN ('all', 'new_customers')),
+  usage_limit INT NOT NULL DEFAULT 1,       -- max redemptions per customer
+  starts_at   DATE NOT NULL,
+  ends_at     DATE,                         -- inclusive; NULL = no end
+  is_active   BOOLEAN NOT NULL DEFAULT true,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Which dates have been "locked" (orders turned into delivery rows).
 -- Locking happens lazily the first time anyone needs a date after its cutoff.
 CREATE TABLE IF NOT EXISTS locked_days (
@@ -102,6 +121,7 @@ CREATE TABLE IF NOT EXISTS deliveries (
   event_at       TIMESTAMPTZ,   -- when the rider did it (server's estimate, see sync.js)
   synced_at      TIMESTAMPTZ,   -- when the server received it
   bottles_collected INT NOT NULL DEFAULT 0,
+  offer_id       INT REFERENCES offers(id),   -- intro offer priced into this delivery, if any
   UNIQUE (delivery_date, customer_id)
 );
 CREATE INDEX IF NOT EXISTS deliveries_rider_idx ON deliveries(rider_id, delivery_date);
@@ -144,25 +164,6 @@ CREATE TABLE IF NOT EXISTS payments (
   paid_at           TIMESTAMPTZ
 );
 
-CREATE TABLE IF NOT EXISTS offers (
-  id          SERIAL PRIMARY KEY,
-  name        TEXT NOT NULL,
-  description TEXT NOT NULL DEFAULT '',
-  -- intro_price:    first N deliveries of a category at a fixed unit price (value = price in paise)
-  -- recharge_bonus: recharge >= min_amount earns a bonus credit (value = bonus paise, or percent if is_percent)
-  type        TEXT NOT NULL CHECK (type IN ('intro_price', 'recharge_bonus')),
-  value       INT NOT NULL,
-  is_percent  BOOLEAN NOT NULL DEFAULT false,
-  min_amount  INT NOT NULL DEFAULT 0,       -- recharge_bonus: minimum recharge, paise
-  category    TEXT,                         -- intro_price: which product category it applies to
-  eligibility TEXT NOT NULL DEFAULT 'all' CHECK (eligibility IN ('all', 'new_customers')),
-  usage_limit INT NOT NULL DEFAULT 1,       -- max redemptions per customer
-  starts_at   DATE NOT NULL,
-  ends_at     DATE,                         -- inclusive; NULL = no end
-  is_active   BOOLEAN NOT NULL DEFAULT true,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
 -- One row per use. UNIQUE(offer, customer, ref) stops double redemption of
 -- the same event; the usage limit is checked under a row lock on the customer.
 CREATE TABLE IF NOT EXISTS offer_redemptions (
@@ -189,7 +190,7 @@ CREATE TABLE IF NOT EXISTS milestone_rewards (
 CREATE TABLE IF NOT EXISTS rider_actions (
   client_action_id TEXT PRIMARY KEY,
   rider_id         INT NOT NULL REFERENCES users(id),
-  delivery_id      INT NOT NULL REFERENCES deliveries(id),
+  delivery_id      INT,   -- no FK: we also store rejected actions for unknown stops
   payload          JSONB NOT NULL,
   result           JSONB NOT NULL,
   received_at      TIMESTAMPTZ NOT NULL DEFAULT now()
