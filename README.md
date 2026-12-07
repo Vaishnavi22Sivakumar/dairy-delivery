@@ -1,0 +1,118 @@
+# Dairy Delivery
+
+A daily milk subscription app with three roles (Consumer, Rider, Admin) sharing one hosted backend.
+
+| Part | Stack | Folder |
+| --- | --- | --- |
+| Backend API | Node.js + Express, PostgreSQL | `backend/` |
+| Consumer + Rider app | Flutter (Android APK) | `app/` *(in progress)* |
+| Admin panel | Flutter Web | `admin/` *(in progress)* |
+
+## Test logins
+
+OTP for every account is **123456** (fixed mock OTP).
+
+| Role | Phone |
+| --- | --- |
+| Admin | 9000000001 |
+| Rider A (Ravi) | 9000000011 |
+| Rider B (Suresh) | 9000000012 |
+| Consumer | 9100000001 … 9100000020 |
+
+Useful demo customers:
+- **9100000016**: on a 6-day streak. The next delivery earns the 7-day badge and ₹20.
+- **9100000020**: brand-new subscriber on the "Milk at ₹1 for 7 days" offer.
+- **9100000004**: low wallet balance, so the low-balance warning shows.
+- **9100000006**: was on vacation for 3 days last week (streak frozen, not broken).
+
+## Running the backend locally
+
+```bash
+cd backend
+cp .env.example .env          # set DATABASE_URL
+npm install
+npm run reset                 # create schema + seed demo data
+npm run dev                   # http://localhost:4000/health
+npm test                      # unit + integration tests (needs a local dairy_test database)
+```
+
+Tests use a separate database, `postgres://postgres:postgres@localhost:5432/dairy_test` by default (override with `TEST_DATABASE_URL`). They drop and recreate its schema.
+
+## Hosting (free tiers)
+
+1. **Database: Neon.** Create a project at neon.tech, then copy the connection string (`postgresql://...?sslmode=require`).
+2. **API: Render.** New → Blueprint → choose this repo. `render.yaml` sets everything up. Paste `DATABASE_URL` and the Razorpay test keys when asked. On first start the server creates the schema and seeds demo data if the database is empty.
+3. **Razorpay test mode.** Dashboard → switch to Test Mode → API Keys → generate. Put `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` on Render only. The app receives only the key id. Optional: add a webhook to `https://<render-url>/payments/webhook` for `payment.captured`, and set `RAZORPAY_WEBHOOK_SECRET`.
+
+Render's free tier sleeps after 15 minutes idle, so the first request can take about 50 seconds.
+
+## How the important rules work
+
+**Everything runs on IST, on the server's clock.** `backend/src/lib/time.js` converts instants to IST dates (UTC+05:30, no DST). The phone's clock and time zone are never used to decide cutoff or lockout.
+
+**Order cutoff (default 8:00 PM IST, configurable).** Orders for date D lock at the cutoff on D−1. Before that, the demand sheet is computed live from subscriptions, skips, pauses and add-ons, so a skip leaves the demand sheet immediately. After it, the day is *locked*: one `deliveries` row per customer is written with prices and offers frozen. The rider's route, the admin's demand sheet and the customer's calendar all read those rows, so there is one source of truth. Locking is lazy: the first request that needs a locked day locks it, guarded by a Postgres advisory lock. This means no cron job, which matters on a free host that sleeps.
+
+**Changes after the cutoff.** Quantity changes, pauses and new subscriptions are moved to the day after tomorrow and the API returns a `notice` that the app shows as is. "Skip tomorrow" after the cutoff is refused with a clear message and the earliest date that can be skipped (see Q1).
+
+**Rider lockout (default 7:00 AM IST, configurable).** Enforced in `services/riderSync.js`. At the lockout every still-pending stop becomes *Not delivered: missed delivery window*, and nobody is charged.
+
+**Offline sync without duplicates.** Each rider tap gets a UUID (`client_action_id`) on the phone. `POST /rider/sync` replays the queue. The first time an id is seen, it is applied and its result stored in `rider_actions`. Every later replay returns the stored result and changes nothing. The wallet debit uses the key `delivery:<id>`, so even two different taps on the same stop charge once.
+
+**Safe wallet.** `services/wallet.js` is the only code that changes a balance. It locks the customer row, and every ledger line has a unique `idempotency_key` (`delivery:42`, `razorpay:order_X`, `admin:1:<request id>`, `milestone:7:30`). Money is stored as whole paise.
+
+**Razorpay.** The server creates the order, the app pays with Checkout, the server verifies `HMAC_SHA256(order_id|payment_id, secret)` and only then credits. The webhook does the same verification over the raw body. Both paths credit with the key `razorpay:<order_id>`, so a repeated callback can't credit twice.
+
+**Offers (server-side only).**
+- `intro_price`: new subscribers pay ₹1 per milk packet for their first 7 deliveries. The saving is shown on tomorrow's order before it is charged and on each wallet line.
+- `recharge_bonus`: ₹100 extra on a ₹2,000+ recharge, once per customer. `GET /payments/recharge/preview` shows it before payment.
+
+Usage limits are counted from `offer_redemptions` under the customer lock. A redemption is recorded only when a delivery is actually delivered, so a missed day doesn't use up an intro day.
+
+**Streaks and milestones.** A streak counts consecutive delivered days. Milestones at 7, 30 and 90 days credit ₹20, ₹40 (free curd) and ₹150. The `(customer, milestone)` primary key means each is earned once.
+
+**Vacation and streaks.** A vacation pause or a skip *freezes* the streak: it neither breaks it nor adds to it. Customers should not be punished for planning ahead, and a pause that resets their streak would push them to cancel instead of pausing. What breaks a streak is a failed payment (delivery skipped for low balance) or a not-delivered caused at the customer's end (not home, gate locked, address not found). A miss caused by us (*missed delivery window*) is neutral.
+
+**Low balance.** The warning shows when the balance covers fewer than 2 days (configurable) of the average daily cost. At lock time, if the wallet can't cover tomorrow's order, that day is skipped with reason `low_balance` and the customer is notified, so the business never delivers on credit.
+
+## API overview
+
+All routes except `/auth/*`, `/health` and `/payments/webhook` need `Authorization: Bearer <token>`.
+
+| Area | Routes |
+| --- | --- |
+| Auth | `POST /auth/otp/request`, `POST /auth/otp/verify` |
+| Consumer | `GET /me/home`, `GET/PUT /me/profile`, `GET /me/products`, `GET/POST /me/subscriptions`, `PATCH/DELETE /me/subscriptions/:id`, `POST /me/skip`, `GET/POST /me/pauses`, `DELETE /me/pauses/:id`, `GET/POST /me/addons`, `DELETE /me/addons/:id`, `GET /me/wallet`, `GET /me/statement?month=YYYY-MM`, `GET /me/calendar?month=YYYY-MM`, `GET /me/offers`, `GET /me/notifications`, `POST /me/device-token` |
+| Payments | `GET /payments/recharge/preview?amount=`, `POST /payments/recharge/order`, `POST /payments/recharge/verify`, `POST /payments/webhook` |
+| Rider | `GET /rider/route`, `POST /rider/stops/:id/mark`, `POST /rider/sync`, `PUT /rider/route/order` |
+| Admin | `GET/POST /admin/products`, `PATCH /admin/products/:id`, `GET /admin/customers`, `GET/POST /admin/customers/:id/wallet`, `GET /admin/demand[?format=csv]`, `GET/POST /admin/riders`, `PUT /admin/riders/:id/route`, `GET /admin/status`, `GET/PUT /admin/settings`, `GET/POST /admin/offers`, `PATCH /admin/offers/:id`, `GET /admin/reports/daily` |
+
+Amounts in the API are paise (₹60 = 6000). Exception: admin product prices and manual wallet adjustments take rupees, because people type them.
+
+## Scope cuts
+
+- Complaints with photos, referral codes, levels and scratch cards are not built.
+- Cash on delivery is not built. All customers are prepaid.
+- Proof-of-delivery photos are uploaded by the app to Firebase Storage; the backend stores the URL. GPS + timestamp is accepted as proof on its own.
+- Push notifications are sent through FCM only if `FIREBASE_SERVICE_ACCOUNT` is set. Otherwise they are stored in-app (`/me/notifications`).
+
+## Business questions
+
+*Draft answers, to be finalised.*
+
+**1. "Skip tomorrow" at 8:05 PM.**
+Refuse it, clearly: "Tomorrow's order locked at 8:00 PM and is already being packed. You can skip from the day after." Offer a one-tap "Skip day after tomorrow" button instead. We don't silently skip the day after, because the customer asked for tomorrow and would be surprised to get milk then and nothing the next day. We don't honour it either: at 8:00 PM the demand sheet goes to procurement, so a late skip means milk packed for nobody. A firm, well-explained cutoff is fairer than exceptions. If late skips are common, the fix is a reminder notification at 7:30 PM, not a softer cutoff.
+
+**2. A stop marked Not delivered.**
+Wallet: no charge. The debit only happens on Delivered, so there is nothing to refund. Any intro-offer day isn't used up either. Unsold milk: it goes back to the hub on the rider's return and is logged as a return against the route, then sold as same-day stock or written off. Over time this feeds the not-delivered rate per route and per customer. Notifications: the customer is told right away with the reason and that they weren't charged. Repeated "customer unavailable" days should prompt them to check delivery instructions or pause.
+
+**3. Delivered offline at 6:55, synced at 7:20.**
+The phone records how long ago the tap happened using its monotonic clock (time since boot), which changing the phone's clock doesn't affect, and sends that as `age_ms`. The server computes tap time = server receive time − `age_ms`. 7:20 − 25 min = 6:55, before the 7:00 lockout, so it's accepted, charged once, and converts the auto "missed window" status to Delivered. The phone's wall-clock time is stored only to flag skew. Actions older than 24 hours or dated before the route existed are rejected. The GPS fix time and location in the proof give a second check.
+
+**4. Estimating tomorrow's demand.**
+Start from locked subscriptions and add-ons, then adjust for: new sign-ups whose start date is tomorrow (known), plus a trailing average of same-day sign-ups. Vacations: known pauses are already removed, and unannounced absences can be estimated from each route's recent not-delivered rate. Festivals and weekends: use last year's festival lift per product (curd and paneer spike around Diwali and Pongal, milk dips on long weekends) and weekday patterns from history. Weather: hot days push curd and buttermilk. Keep a small buffer per product sized to the forecast error, and track forecast vs actual daily.
+
+*(Remaining questions to be added.)*
+
+## Where AI was used
+
+Claude (Anthropic) helped scaffold the backend: schema, services, routes and tests. Every design choice above was reviewed and is explained in code comments so it can be changed live.
