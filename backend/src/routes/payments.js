@@ -7,6 +7,10 @@ const razorpay = require('../lib/razorpay');
 const { rechargeBonusPreview, creditPayment } = require('../services/payments');
 
 const router = express.Router();
+
+// Keys can be blank or a placeholder until Razorpay KYC is done. Everything
+// else in the app works without them; only creating a recharge order needs them.
+const paymentsConfigured = () => /^rzp_(test|live)_/.test(config.razorpay.keyId) && config.razorpay.keySecret.length > 8;
 const MIN_RECHARGE = 10000;      // ₹100
 const MAX_RECHARGE = 10000000;   // ₹1,00,000
 
@@ -19,6 +23,8 @@ function parseAmount(v) {
 }
 
 // Shown before payment: how much bonus this recharge earns.
+router.get('/status', (_req, res) => res.json({ enabled: paymentsConfigured() }));
+
 router.get('/recharge/preview', requireAuth('consumer'), ah(async (req, res) => {
   const amount = parseAmount(req.query.amount);
   const best = await rechargeBonusPreview(db, req.user.id, amount);
@@ -31,7 +37,9 @@ router.get('/recharge/preview', requireAuth('consumer'), ah(async (req, res) => 
 }));
 
 router.post('/recharge/order', requireAuth('consumer'), ah(async (req, res) => {
-  if (!config.razorpay.keyId || !config.razorpay.keySecret) throw new AppError(503, 'payments_unconfigured', 'Razorpay keys are not set on the server');
+  if (!paymentsConfigured()) {
+    throw new AppError(503, 'payments_unconfigured', 'Online recharge is not available yet. Razorpay test keys are not set on the server.');
+  }
   const amount = parseAmount(req.body.amount);
   const best = await rechargeBonusPreview(db, req.user.id, amount);
   const order = await razorpay.createOrder(

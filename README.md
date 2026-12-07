@@ -82,7 +82,7 @@ All routes except `/auth/*`, `/health` and `/payments/webhook` need `Authorizati
 | --- | --- |
 | Auth | `POST /auth/otp/request`, `POST /auth/otp/verify` |
 | Consumer | `GET /me/home`, `GET/PUT /me/profile`, `GET /me/products`, `GET/POST /me/subscriptions`, `PATCH/DELETE /me/subscriptions/:id`, `POST /me/skip`, `GET/POST /me/pauses`, `DELETE /me/pauses/:id`, `GET/POST /me/addons`, `DELETE /me/addons/:id`, `GET /me/wallet`, `GET /me/statement?month=YYYY-MM`, `GET /me/calendar?month=YYYY-MM`, `GET /me/offers`, `GET /me/notifications`, `POST /me/device-token` |
-| Payments | `GET /payments/recharge/preview?amount=`, `POST /payments/recharge/order`, `POST /payments/recharge/verify`, `POST /payments/webhook` |
+| Payments | `GET /payments/status`, `GET /payments/recharge/preview?amount=`, `POST /payments/recharge/order`, `POST /payments/recharge/verify`, `POST /payments/webhook` |
 | Rider | `GET /rider/route`, `POST /rider/stops/:id/mark`, `POST /rider/sync`, `PUT /rider/route/order` |
 | Admin | `GET/POST /admin/products`, `PATCH /admin/products/:id`, `GET /admin/customers`, `GET/POST /admin/customers/:id/wallet`, `GET /admin/demand[?format=csv]`, `GET/POST /admin/riders`, `PUT /admin/riders/:id/route`, `GET /admin/status`, `GET/PUT /admin/settings`, `GET/POST /admin/offers`, `PATCH /admin/offers/:id`, `GET /admin/reports/daily` |
 
