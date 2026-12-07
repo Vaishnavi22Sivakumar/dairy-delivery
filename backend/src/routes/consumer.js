@@ -5,7 +5,7 @@ const time = require('../lib/time');
 const { ah, badRequest, notFound, conflict } = require('../lib/errors');
 const { requireAuth } = require('../middleware/auth');
 const { getSettings } = require('../services/settings');
-const { ensureDayState } = require('../services/orders');
+const { ensureDayState, loadOrderInputs, computeOrders } = require('../services/orders');
 const { loadCustomerPlan, plannedOrder, walletHealth } = require('../services/customer');
 const { streakFor, badgesFor } = require('../services/rewards');
 const { isOfferLive } = require('../lib/offers');
@@ -92,9 +92,11 @@ router.get('/home', ah(async (req, res) => {
     )).rows : [];
     tomorrowOrder = { date: tomorrow, locked: true, status: d ? d.status : 'none', reason: d && d.reason, items, total: d ? d.amount : 0, discount: d ? d.discount : 0 };
   } else {
-    const plan = await loadCustomerPlan(req.user.id);
-    const o = plannedOrder(plan, tomorrow);
-    tomorrowOrder = { date: tomorrow, locked: false, status: o.skipped ? 'skipped' : (o.items.length ? 'planned' : 'none'), items: o.items, total: o.total };
+    // Same computation the lock will use, including offers, so the saving shown now is what they'll pay.
+    const o = computeOrders(await loadOrderInputs(db, tomorrow), tomorrow).find((x) => x.customer.user_id === req.user.id);
+    tomorrowOrder = o
+      ? { date: tomorrow, locked: false, status: o.skipped ? 'skipped' : 'planned', items: o.items, total: o.price.net, discount: o.price.discount, offer: o.price.offer && o.price.offer.name }
+      : { date: tomorrow, locked: false, status: 'none', items: [], total: 0, discount: 0 };
   }
 
   const [wallet, streak, badges, unread] = await Promise.all([
