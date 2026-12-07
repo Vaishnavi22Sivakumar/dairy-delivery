@@ -111,7 +111,17 @@ The phone records how long ago the tap happened using its monotonic clock (time 
 **4. Estimating tomorrow's demand.**
 Start from locked subscriptions and add-ons, then adjust for: new sign-ups whose start date is tomorrow (known), plus a trailing average of same-day sign-ups. Vacations: known pauses are already removed, and unannounced absences can be estimated from each route's recent not-delivered rate. Festivals and weekends: use last year's festival lift per product (curd and paneer spike around Diwali and Pongal, milk dips on long weekends) and weekday patterns from history. Weather: hot days push curd and buttermilk. Keep a small buffer per product sized to the forecast error, and track forecast vs actual daily.
 
-*(Remaining questions to be added.)*
+**5. Which feature does most to reduce wastage?**
+The hard 8 PM cutoff with a locked demand sheet. Procurement packs exactly what is locked, so nothing is packed "just in case". Skips, vacations and add-ons all flow into the same sheet before cutoff, and the low-balance check at lock time drops orders that wouldn't be paid for before they are packed, not after. The not-delivered reason codes then show which routes and customers cause returns, so admin can act on them.
+
+**6. One metric for the top of the admin home screen.**
+Today's delivered-on-time rate per route (delivered ÷ locked stops, live until 7 AM). It is the business's promise in one number: milk at the door before 7. It moves while riders work, so admin can call a slow rider at 6:30 and not find out at 7:01. Revenue and wastage both follow from it, because every missed stop is unbilled milk that comes back.
+
+**7. Which mechanic keeps customers, and how to stop abuse?**
+The delivery streak with milestone rewards. It rewards exactly the behaviour we want (staying subscribed with a funded wallet), and because vacations freeze it, customers pause instead of cancelling. Abuse controls: the ₹1 intro offer applies only to accounts with no previous delivery, is counted per delivered day (not per signup), and is capped at 7. Every reward is computed on the server and written with a unique key, so it can't be claimed twice. Next I would add one intro offer per delivery address and per device, because fake accounts still need a real address to receive milk.
+
+**8. What I cut, and the next week.**
+Cut: complaints with photos, referral codes, Silver/Gold levels, scratch cards, cash on delivery and a rider leaderboard. I kept the core flows solid instead: cutoff, lockout, offline sync and wallet safety. Next week: complaints with refund-to-wallet, per-address offer limits, referrals credited after the friend's first paid delivery, a 7:30 PM "order locks soon" reminder, and a demand forecast using weekday and festival history.
 
 ## Where AI was used
 
