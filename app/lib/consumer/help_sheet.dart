@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/ui.dart';
+
 import '../core/theme.dart';
 
 const _faq = [
@@ -20,7 +22,7 @@ Future<void> showHelp(BuildContext context) => showModalBottomSheet(
         expand: false,
         initialChildSize: .75,
         maxChildSize: .95,
-        builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
+        builder: (_, sc) => ListView(controller: sc, padding: safePad(context, const EdgeInsets.fromLTRB(20, 0, 20, 32)), children: [
           Text('Help & FAQ', style: Brand.display(26)),
           const SizedBox(height: 4),
           const Text('Quick answers to what most customers ask.', style: TextStyle(color: Brand.muted)),

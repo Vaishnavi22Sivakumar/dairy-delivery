@@ -46,7 +46,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         final days = (data['days'] as List).cast<Map>();
         final first = DateTime.parse(days.first['date'] as String);
         final lead = first.weekday % 7; // Sunday first
-        return ListView(padding: const EdgeInsets.all(12), children: [
+        return ListView(padding: safePad(context, const EdgeInsets.all(12)), children: [
           Row(children: [
             IconButton(onPressed: () => setState(() => _month = _shift(-1)), icon: const Icon(Icons.chevron_left)),
             Expanded(

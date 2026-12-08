@@ -111,7 +111,7 @@ class Section extends StatelessWidget {
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: const TextStyle(fontFamily: Brand.serif, fontWeight: FontWeight.w700, fontSize: 19, color: Brand.ink)),
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 19, color: Brand.ink)),
               if (subtitle != null) Text(subtitle!, style: const TextStyle(color: Brand.muted, fontSize: 12.5, fontWeight: FontWeight.w500)),
             ]),
           ),
@@ -318,7 +318,7 @@ class _EmptyPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
     final white = Paint()..color = Colors.white;
     final ink = Paint()..color = Brand.ink;
-    c.drawOval(Rect.fromCenter(center: Offset(w / 2, h * .93), width: w * .8, height: h * .1), Paint()..color = const Color(0xFFEFE5D1));
+    c.drawOval(Rect.fromCenter(center: Offset(w / 2, h * .93), width: w * .8, height: h * .1), Paint()..color = const Color(0xFFEEEEEE));
     switch (art) {
       case EmptyArt.wallet:
         final r = RRect.fromRectAndRadius(Rect.fromLTWH(w * .18, h * .3, w * .64, h * .55), const Radius.circular(14));
@@ -415,7 +415,7 @@ class _SkeletonListState extends State<SkeletonList> with SingleTickerProviderSt
       animation: _c,
       builder: (_, _) {
         final shader = LinearGradient(
-          colors: const [Brand.cream2, Color(0xFFFBF7EE), Brand.cream2],
+          colors: const [Brand.cream2, Color(0xFFFAFAFA), Brand.cream2],
           stops: const [0.1, 0.5, 0.9],
           begin: Alignment(-1 + 3 * _c.value - 1, 0),
           end: Alignment(1 + 3 * _c.value - 1, 0),
@@ -490,3 +490,9 @@ Future<void> showTipOnce(BuildContext context, String key, String title, String 
     },
   );
 }
+
+/// Adds the bottom system inset (gesture bar, 3-button bar, and the floating
+/// tab bar on consumer tabs) to a scroll view's padding, so the last item can
+/// always scroll clear of it.
+EdgeInsets safePad(BuildContext context, [EdgeInsets base = EdgeInsets.zero]) =>
+    base.copyWith(bottom: base.bottom + MediaQuery.paddingOf(context).bottom);

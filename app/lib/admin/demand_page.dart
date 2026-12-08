@@ -25,7 +25,7 @@ class DemandPage extends StatelessWidget {
           emptyTitle: 'Nothing to pack yet',
           emptyMessage: 'Products appear here as customers plan deliveries for tomorrow.',
           header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Wrap(spacing: 12, runSpacing: 12, children: [
+            TileGrid(children: [
               Kpi(label: 'Units to pack', value: units, icon: Icons.inventory_2_outlined, note: '${products.length} products'),
               Kpi(label: 'Customers', value: products.fold<num>(0, (a, p) => a > (p['customers'] as num) ? a : p['customers'] as num), icon: Icons.people_outline, note: 'On the largest line'),
             ]),

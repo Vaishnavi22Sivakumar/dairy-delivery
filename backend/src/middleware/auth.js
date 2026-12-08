@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const config = require('../config');
 const { AppError } = require('../lib/errors');
+const db = require('../db');
 
 function signToken(user) {
   return jwt.sign({ sub: user.id, role: user.role }, config.jwtSecret, { expiresIn: '30d' });
@@ -18,8 +19,13 @@ function requireAuth(...roles) {
     } catch {
       return next(new AppError(401, 'unauthenticated', 'Session expired, sign in again'));
     }
-    if (roles.length && !roles.includes(req.user.role)) return next(new AppError(403, 'forbidden', 'Not allowed for your role'));
-    return next();
+    // The token may outlive the account or an old role, so check the user as stored now.
+    return db.query('SELECT role FROM users WHERE id = $1', [req.user.id]).then(({ rows: [u] }) => {
+      if (!u) return next(new AppError(401, 'unauthenticated', 'This account no longer exists, sign in again'));
+      req.user.role = u.role;
+      if (roles.length && !roles.includes(u.role)) return next(new AppError(403, 'forbidden', 'Not allowed for your role'));
+      return next();
+    }, next);
   };
 }
 

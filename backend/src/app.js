@@ -33,6 +33,23 @@ function createApp() {
     if (err instanceof AppError) {
       return res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
     }
+    const send = (status, code, message) => res.status(status).json({ error: { code, message } });
+    // Body that isn't valid JSON, or is too big (express.json errors).
+    if (err.type === 'entity.parse.failed') return send(400, 'invalid_json', 'The request body is not valid JSON');
+    if (err.type === 'entity.too.large') return send(413, 'too_large', 'The request body is too large');
+    if (err.status >= 400 && err.status < 500 && err.expose) return send(err.status, 'bad_request', err.message);
+    // Postgres errors that mean the input was wrong, not that the server broke.
+    switch (err.code) {
+      case '22P02': case '22003': case '22007': case '22008': case '22001':
+        return send(400, 'bad_request', 'One of the values is in the wrong format or out of range');
+      case '23505': return send(409, 'duplicate', 'That already exists');
+      case '23503': return send(400, 'bad_reference', 'It refers to something that does not exist');
+      case '23502': case '23514': return send(400, 'bad_request', 'A required value is missing or not allowed');
+      case '40001': case '40P01': return send(503, 'busy', 'The server was busy with the same record. Please try again.');
+      case 'ECONNREFUSED': case '57P01': case '53300':
+        return send(503, 'db_unavailable', 'The database is not reachable right now. Please try again in a minute.');
+      default: break;
+    }
     console.error(err);
     return res.status(500).json({ error: { code: 'internal', message: 'Something went wrong' } });
   });

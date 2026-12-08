@@ -64,7 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Expanded(
             child: Stack(fit: StackFit.expand, children: [
               const LoopVideo('rider'),
-              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x001C2554), Color(0xCC1C2554)]))),
+              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00283593), Color(0xCC283593)]))),
               Positioned(
                 left: 48,
                 right: 48,
@@ -89,7 +89,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0x331C2554), Color(0x00FBF5E9), Brand.cream],
+                    colors: [Color(0x33283593), Color(0x00F5F5F5), Brand.cream],
                     stops: [0, 0.55, 1],
                   ),
                 ),

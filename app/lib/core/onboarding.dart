@@ -62,7 +62,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0x00000000), Color(0x331C2554), Color(0xE61C2554)],
+                colors: [Color(0x00000000), Color(0x33283593), Color(0xE6283593)],
                 stops: [0.35, 0.6, 1],
               ),
             ),
@@ -285,7 +285,7 @@ class _SlideView extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0x591C2554), Color(0x001C2554), Color(0x261C2554), Color(0xF21C2554)],
+            colors: [Color(0x59283593), Color(0x00283593), Color(0x26283593), Color(0xF2283593)],
             stops: [0, 0.22, 0.5, 0.86],
           ),
         ),

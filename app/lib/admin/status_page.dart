@@ -56,17 +56,16 @@ class _StatusPageState extends State<StatusPage> {
           emptyTitle: 'No stops today',
           emptyMessage: 'Stops appear once tomorrow\'s orders lock at the evening cutoff.',
           header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Wrap(spacing: 12, runSpacing: 12, children: [
+            TileGrid(children: [
               Kpi(label: 'Delivered so far (%)', value: pct, icon: Icons.verified_outlined, note: '${sum('delivered')} of $total stops'),
               Kpi(label: 'Pending', value: sum('pending'), icon: Icons.two_wheeler, note: 'On the road now', noteColor: Brand.blue),
               Kpi(label: 'Not delivered', value: sum('not_delivered'), icon: Icons.cancel_outlined, note: 'Never charged', noteColor: Brand.red),
               Kpi(label: 'Revenue (latest day)', value: todayRevenue, icon: Icons.currency_rupee, note: '${sum('skipped')} skipped today', noteColor: Brand.ink2),
             ]),
             const SizedBox(height: 14),
-            Wrap(spacing: 12, runSpacing: 12, children: [
+            TileGrid(minTileWidth: 280, maxCols: 3, children: [
               for (final r in routes)
                 Container(
-                  width: 300,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(color: Brand.paper, borderRadius: BorderRadius.circular(18), border: Border.all(color: Brand.line)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -117,7 +116,7 @@ class _StatusPageState extends State<StatusPage> {
               clipBehavior: Clip.antiAlias,
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: DataTable(headingRowColor: const WidgetStatePropertyAll(Color(0xFFF7F0E2)), columns: const [
+                child: DataTable(headingRowColor: const WidgetStatePropertyAll(Color(0xFFF5F5F5)), columns: const [
                   DataColumn(label: Text('Date')),
                   DataColumn(label: Text('Revenue'), numeric: true),
                   DataColumn(label: Text('Offer discounts'), numeric: true),

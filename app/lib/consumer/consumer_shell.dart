@@ -48,7 +48,7 @@ class _ConsumerShellState extends State<ConsumerShell> {
             opacity: a,
             child: SlideTransition(position: Tween(begin: const Offset(0, .025), end: Offset.zero).animate(a), child: c),
           ),
-          child: KeyedSubtree(key: ValueKey(_tab), child: Padding(padding: const EdgeInsets.only(bottom: 84), child: pages[_tab])),
+          child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab]),
         ),
       ),
       bottomNavigationBar: SafeArea(
@@ -58,7 +58,7 @@ class _ConsumerShellState extends State<ConsumerShell> {
           decoration: BoxDecoration(
             color: Brand.ink,
             borderRadius: BorderRadius.circular(24),
-            boxShadow: const [BoxShadow(color: Color(0x401C2554), blurRadius: 24, offset: Offset(0, 10))],
+            boxShadow: const [BoxShadow(color: Color(0x40283593), blurRadius: 24, offset: Offset(0, 10))],
           ),
           child: Row(children: [
             for (var i = 0; i < _items.length; i++)

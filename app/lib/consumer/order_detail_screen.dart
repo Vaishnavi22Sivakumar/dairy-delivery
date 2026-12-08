@@ -45,7 +45,7 @@ class OrderDetailScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Order details')),
-      body: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
+      body: ListView(padding: safePad(context, const EdgeInsets.only(bottom: 32)), children: [
         FadeIn(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),

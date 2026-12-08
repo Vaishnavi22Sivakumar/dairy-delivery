@@ -7,6 +7,7 @@ const { ah, badRequest } = require('../lib/errors');
 const { requireAuth } = require('../middleware/auth');
 const { ensureDayState } = require('../services/orders');
 const { processAction, NOT_DELIVERED_REASONS } = require('../services/riderSync');
+const v = require('../lib/validate');
 
 const router = express.Router();
 router.use(requireAuth('rider'));
@@ -61,7 +62,7 @@ router.get('/route', ah(async (req, res) => {
 router.post('/stops/:id/mark', ah(async (req, res) => {
   const action = {
     ...req.body,
-    delivery_id: Number(req.params.id),
+    delivery_id: v.id(req.params.id, 'stop id'),
     client_action_id: req.body.client_action_id || crypto.randomUUID(),
     age_ms: req.body.age_ms ?? 0,
   };
@@ -75,6 +76,7 @@ router.post('/stops/:id/mark', ah(async (req, res) => {
 router.post('/sync', ah(async (req, res) => {
   const actions = req.body.actions;
   if (!Array.isArray(actions) || actions.length > 500) throw badRequest('actions must be an array of at most 500');
+  if (!actions.length) return res.json({ serverTime: new Date().toISOString(), results: [] });
   const now = new Date();
   await ensureDayState(time.istDate(now), now);
   const results = [];
@@ -88,9 +90,12 @@ router.post('/sync', ah(async (req, res) => {
 
 // Let the rider reorder today's stops. Body: { delivery_ids: [ordered ids] }
 router.put('/route/order', ah(async (req, res) => {
-  const ids = req.body.delivery_ids;
-  if (!Array.isArray(ids) || !ids.every(Number.isInteger)) throw badRequest('delivery_ids must be an array of ids');
+  const ids = v.idList(req.body.delivery_ids, 'delivery_ids', { max: 500 });
   const date = time.istDate();
+  const { rows: mine } = await db.query(
+    'SELECT id FROM deliveries WHERE id = ANY($1::int[]) AND rider_id = $2 AND delivery_date = $3', [ids, req.user.id, date],
+  );
+  if (mine.length !== ids.length) throw badRequest('Some stops are not on your route today. Pull to refresh and try again.');
   await db.withTransaction(async (client) => {
     for (let i = 0; i < ids.length; i += 1) {
       await client.query(

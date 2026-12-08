@@ -34,7 +34,7 @@ class _CustomersPageState extends State<CustomersPage> {
           subtitle: '${customers.length} customers · $active with an active plan',
           searchHint: 'Search name, phone, address or rider',
           rows: customers,
-          header: Wrap(spacing: 12, runSpacing: 12, children: [
+          header: TileGrid(children: [
             Kpi(label: 'Customers', value: customers.length, icon: Icons.people_outline, note: '$active on a plan'),
             Kpi(label: 'Wallet float', value: float, icon: Icons.account_balance_wallet_outlined, note: 'Held across all wallets'),
             Kpi(label: 'Low balance (< ₹100)', value: low, icon: Icons.warning_amber, note: low == 0 ? 'All good' : 'Needs a reminder', noteColor: low == 0 ? Brand.green : Brand.red),
@@ -69,7 +69,7 @@ class _CustomersPageState extends State<CustomersPage> {
               context: context,
               isScrollControlled: true,
               useSafeArea: true,
-              builder: (_) => _WalletSheet(customer: c),
+              builder: (_) => SafeArea(top: false, child: _WalletSheet(customer: c)),
             );
             reload();
           },
@@ -142,7 +142,7 @@ class _WalletSheetState extends State<_WalletSheet> {
           child: Loader<List>(
             key: _ledgerKey,
             load: () async => (await Api.instance.get('/admin/customers/${widget.customer['id']}/wallet')) as List,
-            builder: (context, txs, _) => ListView(children: [
+            builder: (context, txs, _) => ListView(padding: safePad(context), children: [
               for (final t in txs.cast<Map>())
                 ListTile(
                   dense: true,

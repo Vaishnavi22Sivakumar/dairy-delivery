@@ -123,7 +123,7 @@ class _RiderHomeState extends State<RiderHome> {
     final counts = {
       for (final st in ['pending', 'delivered', 'not_delivered']) st: stops.where((s) => s['status'] == st).length,
     };
-    return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
+    return ListView(padding: safePad(context, const EdgeInsets.only(bottom: 32)), children: [
       _header(route, counts, stops.length),
       const SizedBox(height: 10),
       _SyncBar(store: store),
@@ -136,6 +136,7 @@ class _RiderHomeState extends State<RiderHome> {
   Widget _reorderList() {
     final stops = store.stops;
     return ReorderableListView(
+      padding: safePad(context, const EdgeInsets.only(bottom: 24)),
       header: Column(children: [
         _header(store.route, {'delivered': 0, 'not_delivered': 0, 'pending': stops.length}, stops.length),
         const Notice('Drag stops into the order you want to ride. Tap the tick at the top when done.', color: Colors.blue, icon: Icons.swap_vert),
@@ -157,7 +158,7 @@ class _RiderHomeState extends State<RiderHome> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _StopSheet(stop: stop, store: store),
+      builder: (_) => SafeArea(top: false, child: _StopSheet(stop: stop, store: store)),
     );
   }
 }

@@ -25,7 +25,7 @@ class StatementScreen extends StatelessWidget {
         load: () async => (await Api.instance.get('/me/statement?month=$month')) as Map,
         builder: (context, s, _) {
           final totals = (s['totals'] as Map).cast<String, dynamic>();
-          return ListView(padding: const EdgeInsets.all(16), children: [
+          return ListView(padding: safePad(context, const EdgeInsets.all(16)), children: [
             if (s['opening'] != null) ListTile(title: const Text('Opening balance'), trailing: Text(rupees(s['opening'] as num, decimals: true))),
             for (final e in totals.entries)
               ListTile(title: Text(_labels[e.key] ?? e.key), trailing: Text(rupees(e.value as num, decimals: true))),

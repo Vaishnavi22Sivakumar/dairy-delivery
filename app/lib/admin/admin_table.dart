@@ -103,7 +103,7 @@ class _AdminTableState extends State<AdminTable> {
       String clean(String s) => s.replaceAll('₹', 'Rs\u00a0').replaceAll('+91 ', '+91\u00a0').replaceAll('−', '-').replaceAll('×', 'x').replaceAll('·', '-');
       final now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
       final stamp = '${prettyDate(istDate(DateTime.now()))} ${now.year}, ${istTime(DateTime.now().toUtc().toIso8601String())} IST';
-      final ink = PdfColor.fromInt(0xFF1C2554);
+      final ink = PdfColor.fromInt(0xFF283593);
       final doc = pw.Document(title: 'Worli Dairy - ${widget.title}');
       doc.addPage(pw.MultiPage(
         pageFormat: PdfPageFormat.a4.landscape,
@@ -142,7 +142,7 @@ class _AdminTableState extends State<AdminTable> {
             headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
             headerDecoration: pw.BoxDecoration(color: ink),
             cellStyle: const pw.TextStyle(fontSize: 8.5),
-            oddRowDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFFBF5E9)),
+            oddRowDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF5F5F5)),
             cellAlignments: {
               for (var i = 0; i < widget.columns.length; i++) i: widget.columns[i].numeric ? pw.Alignment.centerRight : pw.Alignment.centerLeft,
             },
@@ -176,7 +176,7 @@ class _AdminTableState extends State<AdminTable> {
       bindings: {const SingleActivator(LogicalKeyboardKey.slash): () => _searchFocus.requestFocus()},
       child: Focus(
         autofocus: true,
-        child: ListView(padding: EdgeInsets.all(wide ? 24 : 12), children: [
+        child: ListView(padding: safePad(context, EdgeInsets.all(wide ? 24 : 12)), children: [
           Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.spaceBetween, children: [
             Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Text(widget.title, style: Brand.display(wide ? 30 : 24)),
@@ -264,7 +264,7 @@ class _AdminTableState extends State<AdminTable> {
       decoration: BoxDecoration(color: Brand.paper, borderRadius: BorderRadius.circular(18), border: Border.all(color: Brand.line)),
       child: Column(children: [
         Container(
-          color: const Color(0xFFF7F0E2),
+          color: const Color(0xFFF5F5F5),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(children: [
             for (final (i, c) in widget.columns.indexed)
@@ -295,7 +295,7 @@ class _AdminTableState extends State<AdminTable> {
               color: Colors.transparent,
               child: InkWell(
                 onTap: widget.onRowTap == null ? null : () => widget.onRowTap!(r),
-                hoverColor: const Color(0x0A1C2554),
+                hoverColor: const Color(0x0A283593),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: const BoxDecoration(border: Border(top: BorderSide(color: Brand.line))),
@@ -409,6 +409,24 @@ class _AdminTableState extends State<AdminTable> {
   }
 }
 
+/// Lays tiles out in equal columns: two per row on a phone, up to [maxCols]
+/// on wider screens.
+class TileGrid extends StatelessWidget {
+  const TileGrid({super.key, required this.children, this.minTileWidth = 150, this.maxCols = 4, this.spacing = 12});
+  final List<Widget> children;
+  final double minTileWidth;
+  final int maxCols;
+  final double spacing;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        var cols = ((c.maxWidth + spacing) / (minTileWidth + spacing)).floor().clamp(1, maxCols);
+        if (cols > children.length) cols = children.length;
+        var w = (c.maxWidth - spacing * (cols - 1)) / cols;
+        if (c.maxWidth >= 600 && w > 280) w = 280; // don't stretch two tiles across a desktop
+        return Wrap(spacing: spacing, runSpacing: spacing, children: [for (final ch in children) SizedBox(width: w, child: ch)]);
+      });
+}
+
 /// KPI tile used across admin pages.
 class Kpi extends StatelessWidget {
   const Kpi({super.key, required this.label, required this.value, this.note, this.noteColor = Brand.green, this.icon});
@@ -419,8 +437,7 @@ class Kpi extends StatelessWidget {
   final IconData? icon;
   @override
   Widget build(BuildContext context) => Container(
-        width: 230,
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(color: Brand.paper, borderRadius: BorderRadius.circular(18), border: Border.all(color: Brand.line)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
@@ -433,7 +450,7 @@ class Kpi extends StatelessWidget {
             duration: const Duration(milliseconds: 1100),
             curve: Brand.ease,
             builder: (_, v, _) => Text(label.toLowerCase().contains('revenue') || label.toLowerCase().contains('wallet') ? rupees(v.round()) : '${v.round()}',
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 26)),
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 24), maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
           if (note != null) Text(note!, style: TextStyle(color: noteColor, fontWeight: FontWeight.w700, fontSize: 12)),
         ]),

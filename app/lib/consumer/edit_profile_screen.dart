@@ -67,7 +67,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           Form(
             key: _form,
             onChanged: () => setState(() {}),
-            child: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 120), children: [
+            child: ListView(padding: safePad(context, const EdgeInsets.fromLTRB(20, 4, 20, 120)), children: [
               Center(
                 child: Stack(clipBehavior: Clip.none, children: [
                   Hero(tag: 'avatar', child: Avatar(name: _name.text, size: 92)),

@@ -9,6 +9,7 @@ const { ensureDayState, loadOrderInputs, computeOrders } = require('../services/
 const { loadCustomerPlan, plannedOrder, walletHealth } = require('../services/customer');
 const { streakFor, badgesFor } = require('../services/rewards');
 const { isOfferLive } = require('../lib/offers');
+const v = require('../lib/validate');
 
 const router = express.Router();
 router.use(requireAuth('consumer'));
@@ -33,16 +34,12 @@ async function effectiveDate(requested) {
   return { date, earliest, notice, cutoff: s.orderCutoff };
 }
 
-const asInt = (v, name) => {
-  const n = Number(v);
-  if (!Number.isInteger(n) || n <= 0) throw badRequest(`${name} must be a positive whole number`);
-  return n;
-};
-const optDate = (v, name) => {
-  if (v == null || v === '') return null;
-  if (!time.isValidDate(v)) throw badRequest(`${name} must be YYYY-MM-DD`);
-  return v;
-};
+// Limits that keep a typo from becoming a 1,000-packet order or a delivery booked for 2099.
+const MAX_QTY = 20;
+const PLAN_AHEAD_DAYS = 365;
+const MAX_VACATION_DAYS = 90;
+const asInt = (val, name) => (name === 'quantity' ? v.int(val, name, { min: 1, max: MAX_QTY }) : v.id(val, name));
+const optDate = (val, name) => v.notTooFar(v.date(val, name), name, PLAN_AHEAD_DAYS);
 
 // ---------- Profile ----------
 router.get('/profile', ah(async (req, res) => {
@@ -54,13 +51,20 @@ router.get('/profile', ah(async (req, res) => {
 }));
 
 router.put('/profile', ah(async (req, res) => {
-  const { name, address, lat, lng, delivery_instructions: instr } = req.body;
+  const b = req.body || {};
+  if (!['name', 'address', 'lat', 'lng', 'delivery_instructions'].some((k) => b[k] !== undefined)) {
+    throw badRequest('Nothing to update: send name, address, lat/lng or delivery_instructions');
+  }
+  const name = b.name !== undefined ? v.str(b.name, 'name', { min: 2, max: 60 }) : null;
+  const address = b.address !== undefined ? v.str(b.address, 'address', { min: 5, max: 300 }) : null;
+  const instr = b.delivery_instructions !== undefined ? (v.str(b.delivery_instructions, 'delivery_instructions', { max: 200, required: false }) ?? '') : null;
+  const [lat, lng] = v.latLng(b.lat ?? null, b.lng ?? null);
   await db.withTransaction(async (client) => {
-    if (name != null) await client.query('UPDATE users SET name = $2 WHERE id = $1', [req.user.id, String(name)]);
+    if (name != null) await client.query('UPDATE users SET name = $2 WHERE id = $1', [req.user.id, name]);
     await client.query(
       `UPDATE customers SET address = COALESCE($2, address), lat = COALESCE($3, lat), lng = COALESCE($4, lng),
          delivery_instructions = COALESCE($5, delivery_instructions) WHERE user_id = $1`,
-      [req.user.id, address ?? null, lat ?? null, lng ?? null, instr ?? null],
+      [req.user.id, address, lat, lng, instr],
     );
   });
   res.json({ ok: true });
@@ -138,8 +142,9 @@ function parseFrequency(body) {
   if (!['daily', 'alternate', 'weekdays'].includes(frequency)) throw badRequest('frequency must be daily, alternate or weekdays');
   let weekdays = [];
   if (frequency === 'weekdays') {
-    weekdays = [...new Set((body.weekdays || []).map(Number))].filter((d) => d >= 0 && d <= 6).sort();
-    if (!weekdays.length) throw badRequest('Pick at least one weekday (0 = Sunday ... 6 = Saturday)');
+    if (!Array.isArray(body.weekdays) || !body.weekdays.length) throw badRequest('Pick at least one weekday (0 = Sunday ... 6 = Saturday)');
+    if (!body.weekdays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)) throw badRequest('weekdays must be numbers from 0 (Sunday) to 6 (Saturday)');
+    weekdays = [...new Set(body.weekdays)].sort();
   }
   return { frequency, weekdays };
 }
@@ -159,7 +164,8 @@ router.post('/subscriptions', ah(async (req, res) => {
   res.status(201).json({ subscription: sub, appliesFrom: eff.date, notice: eff.notice });
 }));
 
-async function ownSubscription(customerId, id) {
+async function ownSubscription(customerId, rawId) {
+  const id = v.id(rawId, 'subscription id');
   const { rows: [sub] } = await db.query('SELECT * FROM subscriptions WHERE id = $1 AND customer_id = $2', [id, customerId]);
   if (!sub) throw notFound('Subscription not found');
   return sub;
@@ -219,13 +225,20 @@ router.post('/skip', ah(async (req, res) => {
       `Tomorrow's order locked at ${s.orderCutoff} IST and is already packed. You can skip ${earliest} or later.`,
       { earliestSkippable: earliest });
   }
-  const subId = req.body.subscription_id ? Number(req.body.subscription_id) : null;
+  const subId = req.body.subscription_id != null ? v.id(req.body.subscription_id, 'subscription_id') : null;
   if (subId) await ownSubscription(req.user.id, subId);
+  // Tapping Skip twice (or a retry after a timeout) must not add a second skip.
+  const { rows: [already] } = await db.query(
+    `SELECT * FROM pauses WHERE customer_id = $1 AND from_date <= $2 AND to_date >= $2
+       AND (subscription_id IS NULL OR subscription_id IS NOT DISTINCT FROM $3) ORDER BY subscription_id NULLS FIRST LIMIT 1`,
+    [req.user.id, date, subId],
+  );
+  if (already) return res.json({ pause: already, alreadySkipped: true, message: `${date} is already skipped. You won't be charged for it.` });
   const { rows: [p] } = await db.query(
     `INSERT INTO pauses (customer_id, subscription_id, from_date, to_date, kind) VALUES ($1, $2, $3, $3, 'skip') RETURNING *`,
     [req.user.id, subId, date],
   );
-  res.status(201).json({ pause: p, message: `Skipped ${date}. You won't be charged for it.` });
+  return res.status(201).json({ pause: p, message: `Skipped ${date}. You won't be charged for it.` });
 }));
 
 router.post('/pauses', ah(async (req, res) => {
@@ -234,8 +247,19 @@ router.post('/pauses', ah(async (req, res) => {
   if (!from || !to || to < from) throw badRequest('from_date and to_date are required, and to_date must not be before from_date');
   const eff = await effectiveDate(from);
   if (to < eff.date) throw conflict('cutoff_passed', `Those dates are already locked. The earliest you can pause is ${eff.earliest}.`, { earliest: eff.earliest });
-  const subId = req.body.subscription_id ? Number(req.body.subscription_id) : null;
+  if (time.daysBetween(eff.date, to) + 1 > MAX_VACATION_DAYS) {
+    throw badRequest(`A vacation can be at most ${MAX_VACATION_DAYS} days. For longer breaks, cancel the plan and start a new one when you're back.`);
+  }
+  const subId = req.body.subscription_id != null ? v.id(req.body.subscription_id, 'subscription_id') : null;
   if (subId) await ownSubscription(req.user.id, subId);
+  const { rows: [overlap] } = await db.query(
+    `SELECT from_date, to_date FROM pauses WHERE customer_id = $1 AND kind = 'vacation' AND from_date <= $3 AND to_date >= $2
+       AND (subscription_id IS NULL OR $4::int IS NULL OR subscription_id = $4) LIMIT 1`,
+    [req.user.id, eff.date, to, subId],
+  );
+  if (overlap) {
+    throw conflict('overlap', `You already have a vacation from ${overlap.from_date} to ${overlap.to_date}. Change that one instead.`, overlap);
+  }
   const { rows: [p] } = await db.query(
     `INSERT INTO pauses (customer_id, subscription_id, from_date, to_date, kind) VALUES ($1, $2, $3, $4, 'vacation') RETURNING *`,
     [req.user.id, subId, eff.date, to],
@@ -252,7 +276,7 @@ router.get('/pauses', ah(async (req, res) => {
 
 // Cancel a skip/vacation. Locked days stay as they are; the rest is removed.
 router.delete('/pauses/:id', ah(async (req, res) => {
-  const { rows: [p] } = await db.query('SELECT * FROM pauses WHERE id = $1 AND customer_id = $2', [req.params.id, req.user.id]);
+  const { rows: [p] } = await db.query('SELECT * FROM pauses WHERE id = $1 AND customer_id = $2', [v.id(req.params.id), req.user.id]);
   if (!p) throw notFound('Pause not found');
   const eff = await effectiveDate(null);
   if (p.to_date < eff.date) throw conflict('cutoff_passed', 'These dates are already locked and cannot be changed.');
@@ -290,7 +314,7 @@ router.get('/addons', ah(async (req, res) => {
 }));
 
 router.delete('/addons/:id', ah(async (req, res) => {
-  const { rows: [a] } = await db.query('SELECT * FROM addons WHERE id = $1 AND customer_id = $2', [req.params.id, req.user.id]);
+  const { rows: [a] } = await db.query('SELECT * FROM addons WHERE id = $1 AND customer_id = $2', [v.id(req.params.id), req.user.id]);
   if (!a) throw notFound('Add-on not found');
   const s = await getSettings();
   if (a.delivery_date < time.earliestEditableDate(new Date(), s.orderCutoff)) throw conflict('cutoff_passed', 'This order is already locked.');
@@ -312,8 +336,7 @@ router.get('/wallet', ah(async (req, res) => {
 
 // Monthly statement: opening/closing balance and totals by type.
 router.get('/statement', ah(async (req, res) => {
-  const month = String(req.query.month || time.istDate().slice(0, 7));
-  if (!/^\d{4}-\d{2}$/.test(month)) throw badRequest('month must be YYYY-MM');
+  const month = v.month(req.query.month);
   const start = time.istInstant(`${month}-01`);
   const [y, m] = month.split('-').map(Number);
   const nextMonth = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
@@ -338,8 +361,7 @@ router.get('/statement', ah(async (req, res) => {
 // ---------- Delivery calendar ----------
 // Past and locked days come from deliveries; future days are the live plan.
 router.get('/calendar', ah(async (req, res) => {
-  const month = String(req.query.month || time.istDate().slice(0, 7));
-  if (!/^\d{4}-\d{2}$/.test(month)) throw badRequest('month must be YYYY-MM');
+  const month = v.month(req.query.month);
   const now = new Date();
   const s = await ensureDayState(time.addDays(time.istDate(now), 1), now);
   const first = `${month}-01`;
@@ -386,8 +408,8 @@ router.post('/notifications/read', ah(async (req, res) => {
 }));
 
 router.post('/device-token', ah(async (req, res) => {
-  if (!req.body.token) throw badRequest('token is required');
-  await db.query('INSERT INTO device_tokens (user_id, token) VALUES ($1, $2) ON CONFLICT DO NOTHING', [req.user.id, req.body.token]);
+  const token = v.str(req.body.token, 'token', { max: 4096 });
+  await db.query('INSERT INTO device_tokens (user_id, token) VALUES ($1, $2) ON CONFLICT DO NOTHING', [req.user.id, token]);
   res.json({ ok: true });
 }));
 

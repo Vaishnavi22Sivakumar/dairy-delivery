@@ -25,7 +25,7 @@ class AccountScreen extends StatelessWidget {
           if (saved == true) reload();
         }
 
-        return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+        return ListView(padding: safePad(context, const EdgeInsets.only(bottom: 24)), children: [
           FadeIn(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),

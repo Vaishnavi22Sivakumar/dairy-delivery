@@ -113,7 +113,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           builder: (context, all, reload) {
             final list = all.where(_match).toList();
             if (list.isEmpty) {
-              return ListView(children: [
+              return ListView(padding: safePad(context), children: [
                 EmptyState(
                   art: _q.isNotEmpty ? EmptyArt.search : (_filter == 'Missed' ? EmptyArt.cow : EmptyArt.calendar),
                   title: _q.isNotEmpty
@@ -144,7 +144,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               byMonth.putIfAbsent((d['date'] as String).substring(0, 7), () => []).add(d);
             }
             var n = 0;
-            return ListView(padding: const EdgeInsets.only(bottom: 16), children: [
+            return ListView(padding: safePad(context, const EdgeInsets.only(bottom: 16)), children: [
               if (shownNext.isNotEmpty) ...[
                 const Padding(
                   padding: EdgeInsets.fromLTRB(20, 14, 20, 6),

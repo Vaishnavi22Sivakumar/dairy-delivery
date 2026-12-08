@@ -21,7 +21,10 @@ const MAX_AGE_MS = 24 * 60 * 60 * 1000;       // older queued actions are refuse
 const CLOCK_SKEW_WARN_MS = 10 * 60 * 1000;    // flag phones whose clock is >10 min off
 
 function validate(a) {
-  if (!a || typeof a.client_action_id !== 'string' || a.client_action_id.length < 8) return 'client_action_id is required';
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return 'each action must be an object';
+  if (typeof a.client_action_id !== 'string' || a.client_action_id.length < 8 || a.client_action_id.length > 100) {
+    return 'client_action_id is required (8 to 100 characters)';
+  }
   if (!Number.isInteger(a.delivery_id)) return 'delivery_id is required';
   if (!['delivered', 'not_delivered'].includes(a.type)) return 'type must be delivered or not_delivered';
   if (a.type === 'not_delivered' && !NOT_DELIVERED_REASONS.includes(a.reason)) {
@@ -29,6 +32,15 @@ function validate(a) {
   }
   if (a.type === 'delivered' && !a.photo_url && !(Number.isFinite(a.lat) && Number.isFinite(a.lng))) {
     return 'proof of delivery needs a photo or GPS location';
+  }
+  if ((a.lat != null || a.lng != null) && !(Number.isFinite(a.lat) && Number.isFinite(a.lng) && Math.abs(a.lat) <= 90 && Math.abs(a.lng) <= 180)) {
+    return 'lat and lng must be valid coordinates';
+  }
+  if (a.photo_url != null && (typeof a.photo_url !== 'string' || !/^https:\/\//.test(a.photo_url) || a.photo_url.length > 2000)) {
+    return 'photo_url must be an https link';
+  }
+  if (a.bottles_collected != null && (!Number.isInteger(a.bottles_collected) || a.bottles_collected < 0 || a.bottles_collected > 50)) {
+    return 'bottles_collected must be a whole number from 0 to 50';
   }
   if (a.age_ms != null && (!Number.isInteger(a.age_ms) || a.age_ms < 0 || a.age_ms > MAX_AGE_MS)) {
     return 'age_ms must be between 0 and 24 hours';

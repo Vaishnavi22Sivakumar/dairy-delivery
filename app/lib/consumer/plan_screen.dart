@@ -29,7 +29,7 @@ class PlanScreen extends StatelessWidget {
         final subs = (d['subs'] as List).cast<Map>();
         final pauses = (d['pauses'] as List).cast<Map>();
         final addons = (d['addons'] as List).cast<Map>();
-        return ListView(padding: const EdgeInsets.only(bottom: 16), children: [
+        return ListView(padding: safePad(context, const EdgeInsets.only(bottom: 16)), children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -199,7 +199,7 @@ class _NewSubscriptionScreenState extends State<NewSubscriptionScreen> {
       appBar: AppBar(title: const Text('New subscription')),
       body: Loader<List>(
         load: () async => (await Api.instance.get('/me/products')) as List,
-        builder: (context, products, _) => ListView(padding: const EdgeInsets.all(16), children: [
+        builder: (context, products, _) => ListView(padding: safePad(context, const EdgeInsets.all(16)), children: [
           const Text('Product', style: TextStyle(fontWeight: FontWeight.bold)),
           RadioGroup<Map>(
             groupValue: _product,

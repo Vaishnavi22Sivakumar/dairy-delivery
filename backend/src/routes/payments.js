@@ -64,7 +64,7 @@ router.post('/recharge/order', requireAuth('consumer'), ah(async (req, res) => {
 // Checkout success callback from the app.
 router.post('/recharge/verify', requireAuth('consumer'), ah(async (req, res) => {
   const { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = req.body;
-  if (!orderId || !paymentId || !signature) throw badRequest('razorpay_order_id, razorpay_payment_id and razorpay_signature are required');
+  if (![orderId, paymentId, signature].every((x) => typeof x === 'string' && x.length > 0 && x.length <= 200)) throw badRequest('razorpay_order_id, razorpay_payment_id and razorpay_signature are required');
   const { rows: [pay] } = await db.query('SELECT customer_id FROM payments WHERE razorpay_order_id = $1', [orderId]);
   if (!pay || pay.customer_id !== req.user.id) throw badRequest('Unknown order');
   if (!razorpay.verifyPaymentSignature({ orderId, paymentId, signature }, config.razorpay.keySecret)) {
@@ -82,12 +82,15 @@ router.post('/webhook', ah(async (req, res) => {
   if (!config.razorpay.webhookSecret || !razorpay.verifyWebhookSignature(req.rawBody || '', sig, config.razorpay.webhookSecret)) {
     throw new AppError(400, 'bad_signature', 'Invalid webhook signature');
   }
-  const event = req.body;
+  const event = req.body || {};
   if (event.event === 'payment.captured' || event.event === 'order.paid') {
-    const p = event.payload.payment.entity;
-    await creditPayment(p.order_id, p.id);
+    const p = event.payload && event.payload.payment && event.payload.payment.entity;
+    if (!p || typeof p.order_id !== 'string' || typeof p.id !== 'string') throw badRequest('Webhook payload has no payment entity');
+    const r = await creditPayment(p.order_id, p.id);
+    // Unknown order: answer 200 so Razorpay stops retrying an order that isn't ours.
+    return res.json({ ok: true, credited: Boolean(r.ok && !r.duplicate), code: r.code });
   }
-  res.json({ ok: true });
+  return res.json({ ok: true, ignored: event.event || null });
 }));
 
 module.exports = router;

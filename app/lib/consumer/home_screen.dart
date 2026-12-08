@@ -33,7 +33,7 @@ class HomeScreen extends StatelessWidget {
           }
         });
         var i = 0;
-        return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+        return ListView(padding: safePad(context, const EdgeInsets.only(bottom: 24)), children: [
           FadeIn(
             index: i++,
             child: Padding(
@@ -74,7 +74,7 @@ class HomeScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Row(children: [
                 _QuickAction(icon: Icons.event_repeat, label: 'My plan', bg: Brand.sky, onTap: () => onGoTo(1)),
-                _QuickAction(icon: Icons.receipt_long, label: 'Orders', bg: const Color(0xFFFDE9E9), onTap: () => onGoTo(2)),
+                _QuickAction(icon: Icons.receipt_long, label: 'Orders', bg: const Color(0xFFFCE4EC), onTap: () => onGoTo(2)),
                 _QuickAction(icon: Icons.add_shopping_cart, label: 'Add extra', bg: Brand.greenBg, onTap: () async {
                   if (await addExtra(context)) reload();
                 }),
@@ -188,7 +188,7 @@ class _TomorrowHero extends StatelessWidget {
       decoration: BoxDecoration(
         color: Brand.ink,
         borderRadius: BorderRadius.circular(26),
-        boxShadow: const [BoxShadow(color: Color(0x401C2554), blurRadius: 30, offset: Offset(0, 14))],
+        boxShadow: const [BoxShadow(color: Color(0x40283593), blurRadius: 30, offset: Offset(0, 14))],
       ),
       child: Stack(children: [
         Positioned(right: -40, top: -40, child: _Spot(size: 170, opacity: .08)),
@@ -376,7 +376,7 @@ class _StreakCard extends StatelessWidget {
               duration: const Duration(milliseconds: 1400),
               curve: Brand.ease,
               builder: (_, v, _) => Stack(alignment: Alignment.center, children: [
-                SizedBox.expand(child: CircularProgressIndicator(value: v, strokeWidth: 7, color: Brand.orange, backgroundColor: const Color(0xFFF3E6CF), strokeCap: StrokeCap.round)),
+                SizedBox.expand(child: CircularProgressIndicator(value: v, strokeWidth: 7, color: Brand.orange, backgroundColor: const Color(0xFFFFE0B2), strokeCap: StrokeCap.round)),
                 const Text('🔥', style: TextStyle(fontSize: 22)),
               ]),
             ),

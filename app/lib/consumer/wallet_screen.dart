@@ -30,7 +30,7 @@ class WalletScreen extends StatelessWidget {
       builder: (context, w, reload) {
         final txs = (w['transactions'] as List).cast<Map>();
         final offers = (w['offers'] as List).cast<Map>();
-        return ListView(children: [
+        return ListView(padding: safePad(context), children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
             child: Text('Wallet', style: Brand.display(28)),
@@ -43,7 +43,7 @@ class WalletScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Brand.blue, Brand.ink]),
                 borderRadius: BorderRadius.circular(26),
-                boxShadow: const [BoxShadow(color: Color(0x401C2554), blurRadius: 30, offset: Offset(0, 14))],
+                boxShadow: const [BoxShadow(color: Color(0x40283593), blurRadius: 30, offset: Offset(0, 14))],
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('BALANCE', style: TextStyle(color: Color(0xB3FFFFFF), fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: .8)),
@@ -125,7 +125,7 @@ class WalletScreen extends StatelessWidget {
     final amountRupees = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => const _RechargeSheet(),
+      builder: (_) => const SafeArea(top: false, child: _RechargeSheet()),
     );
     if (amountRupees == null || !context.mounted) return false;
     final api = Api.instance;
