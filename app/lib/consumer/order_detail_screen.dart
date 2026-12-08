@@ -5,6 +5,7 @@ import '../core/format.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
 import 'actions.dart';
+import 'complaints_screen.dart';
 import 'help_sheet.dart';
 
 /// One day's order: status timeline, items, what was charged and help.
@@ -147,9 +148,21 @@ class OrderDetailScreen extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
               ],
-              Expanded(
-                child: OutlinedButton.icon(icon: const Icon(Icons.help_outline), label: const Text('Get help'), onPressed: () => showHelp(context)),
-              ),
+              if (status == 'delivered' || status == 'not_delivered')
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.report_problem_outlined),
+                    label: const Text('Report a problem'),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => ReportProblemScreen(date: day['date'] as String)),
+                    ),
+                  ),
+                )
+              else
+                Expanded(
+                  child: OutlinedButton.icon(icon: const Icon(Icons.help_outline), label: const Text('Get help'), onPressed: () => showHelp(context)),
+                ),
             ]),
           ),
         ),

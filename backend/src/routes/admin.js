@@ -9,6 +9,7 @@ const { getSettings, updateSetting } = require('../services/settings');
 const { ensureDayState, demandFor } = require('../services/orders');
 const { applyWalletTx } = require('../services/wallet');
 const { notify } = require('../services/notify');
+const complaints = require('../services/complaints');
 
 const router = express.Router();
 router.use(requireAuth('admin'));
@@ -78,7 +79,7 @@ router.patch('/products/:id', ah(async (req, res) => {
 router.get('/customers', ah(async (_req, res) => {
   const today = time.istDate();
   const { rows } = await db.query(
-    `SELECT u.id, u.name, u.phone, c.address, c.wallet_balance, c.rider_id, r.name AS rider_name, c.route_order,
+    `SELECT u.id, u.name, u.phone, c.address, c.wallet_balance, c.payment_mode, c.rider_id, r.name AS rider_name, c.route_order,
        c.delivery_instructions,
        COALESCE(json_agg(json_build_object('id', s.id, 'product', p.name, 'unit', p.unit, 'quantity', s.quantity,
          'frequency', s.frequency, 'weekdays', s.weekdays, 'start_date', s.start_date, 'end_date', s.end_date))
@@ -135,6 +136,61 @@ router.post('/customers/:id/wallet', ah(async (req, res) => {
     return r;
   });
   res.json({ applied: result.applied, transaction: result.tx });
+}));
+
+// Switch a customer between prepaid wallet and cash on delivery. Body: { payment_mode: 'wallet' | 'cod' }
+// Takes effect from the next order lock (COD customers are not skipped for low balance).
+router.put('/customers/:id/payment-mode', ah(async (req, res) => {
+  const customerId = await customerOr404(req.params.id);
+  const mode = req.body && req.body.payment_mode;
+  if (!['wallet', 'cod'].includes(mode)) throw badRequest('payment_mode must be wallet or cod');
+  const { rows: [c] } = await db.query(
+    'UPDATE customers SET payment_mode = $2 WHERE user_id = $1 RETURNING user_id AS id, payment_mode, wallet_balance', [customerId, mode],
+  );
+  res.json(c);
+}));
+
+// ---------- Complaints ----------
+router.get('/complaints', ah(async (req, res) => res.json(await complaints.listForAdmin(req.query.status))));
+
+router.get('/complaints/:id/photo', ah(async (req, res) => {
+  const p = await complaints.photo(v.id(req.params.id, 'complaint id'));
+  res.setHeader('Content-Type', p.photo_mime);
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.send(p.photo);
+}));
+
+// Body: { action: 'resolve' | 'reject', refund?: rupees, note?: text (required to reject) }
+router.post('/complaints/:id/resolve', ah(async (req, res) => {
+  res.json(await complaints.resolveComplaint(req.user.id, req.params.id, req.body));
+}));
+
+// ---------- Cash on delivery ----------
+// Cash each rider collected on a date, stop by stop, so it can be checked when they hand it in.
+router.get('/cash', ah(async (req, res) => {
+  const date = v.date(req.query.date, 'date') || time.istDate();
+  const { rows: stops } = await db.query(
+    `SELECT d.id AS delivery_id, d.rider_id, r.name AS rider_name, d.customer_id, u.name AS customer_name, c.address,
+       d.amount, d.cash_collected, d.event_at, d.status, c.payment_mode, c.wallet_balance
+     FROM deliveries d JOIN users u ON u.id = d.customer_id JOIN customers c ON c.user_id = d.customer_id
+     LEFT JOIN users r ON r.id = d.rider_id
+     WHERE d.delivery_date = $1 AND (d.cash_collected > 0 OR c.payment_mode = 'cod') AND d.status <> 'skipped'
+     ORDER BY d.rider_id, d.route_order, d.id`, [date],
+  );
+  const byRider = {};
+  for (const s of stops) {
+    const k = s.rider_id ?? 0;
+    const r = (byRider[k] ||= { rider_id: s.rider_id, rider_name: s.rider_name || 'Unassigned', collected: 0, stops: 0, cod_stops: 0 });
+    r.collected += s.cash_collected;
+    if (s.cash_collected > 0) r.stops += 1;
+    if (s.payment_mode === 'cod') r.cod_stops += 1;
+  }
+  const riders = Object.values(byRider);
+  const { rows: [due] } = await db.query(
+    `SELECT COUNT(*)::int AS customers, COALESCE(SUM(-wallet_balance), 0)::bigint AS amount
+     FROM customers WHERE payment_mode = 'cod' AND wallet_balance < 0`,
+  );
+  res.json({ date, total: riders.reduce((m, r) => m + r.collected, 0), riders, stops, outstanding: due });
 }));
 
 // ---------- Demand sheet ----------

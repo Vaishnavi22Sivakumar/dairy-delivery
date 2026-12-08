@@ -211,6 +211,39 @@ CREATE TABLE IF NOT EXISTS device_tokens (
   PRIMARY KEY (user_id, token)
 );
 
+-- ---------- Added after launch (safe to re-run on an existing database) ----------
+
+-- Cash on delivery. 'cod' customers are not skipped for low balance: each delivery
+-- is still debited from the wallet (it can go below zero = money owed) and the
+-- cash the rider collects is credited back, so the wallet shows what is due.
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS payment_mode TEXT NOT NULL DEFAULT 'wallet';
+DO $$ BEGIN
+  ALTER TABLE customers ADD CONSTRAINT customers_payment_mode_chk CHECK (payment_mode IN ('wallet', 'cod'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Cash the rider took at this stop (paise). Credited once via wallet key 'cash:<delivery id>'.
+ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS cash_collected BIGINT NOT NULL DEFAULT 0;
+
+-- Customer complaints about one delivery. The photo is a small compressed JPEG/PNG
+-- kept in Postgres (bytea) so there is no file storage to run. One complaint per delivery.
+CREATE TABLE IF NOT EXISTS complaints (
+  id              SERIAL PRIMARY KEY,
+  customer_id     INT NOT NULL REFERENCES customers(user_id),
+  delivery_id     INT NOT NULL REFERENCES deliveries(id),
+  type            TEXT NOT NULL CHECK (type IN ('spoilt', 'leaked', 'missed', 'other')),
+  description     TEXT NOT NULL DEFAULT '',
+  photo           BYTEA,
+  photo_mime      TEXT,
+  status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'rejected')),
+  refund_amount   BIGINT NOT NULL DEFAULT 0,   -- paise credited to the wallet on resolve
+  resolution_note TEXT,
+  resolved_by     INT REFERENCES users(id),
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  resolved_at     TIMESTAMPTZ,
+  UNIQUE (customer_id, delivery_id)
+);
+CREATE INDEX IF NOT EXISTS complaints_status_idx ON complaints(status, created_at DESC);
+
 INSERT INTO settings (key, value) VALUES
   ('order_cutoff', '20:00'),
   ('rider_lockout', '07:00'),

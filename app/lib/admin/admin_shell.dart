@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import 'cash_page.dart';
+import 'complaints_page.dart';
 import 'customers_page.dart';
 import 'demand_page.dart';
 import 'offers_page.dart';
@@ -26,6 +28,8 @@ class _AdminShellState extends State<AdminShell> {
     (Icons.space_dashboard_outlined, 'Today'),
     (Icons.inventory_2_outlined, "Tomorrow's demand"),
     (Icons.people_outline, 'Customers'),
+    (Icons.report_problem_outlined, 'Complaints'),
+    (Icons.payments_outlined, 'Cash collection'),
     (Icons.local_drink_outlined, 'Products'),
     (Icons.two_wheeler, 'Riders & routes'),
     (Icons.local_offer_outlined, 'Offers'),
@@ -36,9 +40,11 @@ class _AdminShellState extends State<AdminShell> {
         0 => const StatusPage(),
         1 => const DemandPage(),
         2 => const CustomersPage(),
-        3 => const ProductsPage(),
-        4 => const RidersPage(),
-        5 => const OffersPage(),
+        3 => const ComplaintsPage(),
+        4 => const CashPage(),
+        5 => const ProductsPage(),
+        6 => const RidersPage(),
+        7 => const OffersPage(),
         _ => const SettingsPage(),
       };
 

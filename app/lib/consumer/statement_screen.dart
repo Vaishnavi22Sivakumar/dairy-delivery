@@ -14,6 +14,8 @@ class StatementScreen extends StatelessWidget {
     'reward': 'Streak rewards',
     'admin_credit': 'Credits from support',
     'admin_debit': 'Debits by support',
+    'refund': 'Complaint refunds',
+    'cash': 'Cash paid to rider',
   };
 
   @override

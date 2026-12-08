@@ -305,3 +305,63 @@ describe('payments', () => {
     assert.equal(r.status, 400);
   });
 });
+
+describe('complaints and cash (HTTP)', () => {
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d]).toString('base64');
+  let deliveryId;
+  before(async () => {
+    const { rows: [d] } = await db.query(
+      `INSERT INTO deliveries (delivery_date, customer_id, rider_id, status, amount) VALUES ($1, $2, $3, 'delivered', 3500)
+       ON CONFLICT (delivery_date, customer_id) DO UPDATE SET status = 'delivered', amount = 3500 RETURNING id`,
+      [day(-1), f.customerId, f.riderId],
+    );
+    deliveryId = d.id;
+  });
+
+  test('roles: only the customer raises, only admin resolves', async () => {
+    assert.equal((await call('POST', '/me/complaints', { token: rider, body: {} })).status, 403);
+    assert.equal((await call('GET', '/admin/complaints', { token: consumer })).status, 403);
+    assert.equal((await call('POST', '/admin/complaints/1/resolve', { token: consumer, body: { action: 'resolve' } })).status, 403);
+  });
+
+  test('raise with a photo, see it, admin resolves with a refund once', async () => {
+    const list = await call('GET', '/me/complaints/deliveries', { token: consumer });
+    assert.ok(list.body.deliveries.some((d) => d.id === deliveryId));
+    assert.equal((await call('POST', '/me/complaints', { token: consumer, body: { delivery_id: deliveryId, type: 'leaked' } })).status, 400);
+    assert.equal((await call('POST', '/me/complaints', { token: consumer, body: { delivery_id: deliveryId, type: 'leaked', photo: 'aGVsbG8=' } })).status, 400);
+    const r = await call('POST', '/me/complaints', { token: consumer, body: { delivery_id: deliveryId, type: 'leaked', photo: PNG } });
+    assert.equal(r.status, 201);
+    assert.equal((await call('POST', '/me/complaints', { token: consumer, body: { delivery_id: deliveryId, type: 'missed' } })).status, 409);
+
+    const photo = await fetch(`${base}/admin/complaints/${r.body.id}/photo`, { headers: { authorization: `Bearer ${admin}` } });
+    assert.equal(photo.status, 200);
+    assert.equal(photo.headers.get('content-type'), 'image/png');
+    assert.equal((await call('GET', '/admin/complaints/99999/photo', { token: admin })).status, 404);
+
+    const queue = await call('GET', '/admin/complaints', { token: admin });
+    assert.equal(queue.body[0].id, r.body.id);
+    assert.equal(queue.body[0].delivery_amount, 3500);
+
+    const bal = async () => (await db.query('SELECT wallet_balance FROM customers WHERE user_id = $1', [f.customerId])).rows[0].wallet_balance;
+    const before = await bal();
+    const body = { action: 'resolve', refund: 35, note: 'Sorry' };
+    const [a, b] = await Promise.all([1, 2].map(() => call('POST', `/admin/complaints/${r.body.id}/resolve`, { token: admin, body })));
+    assert.deepEqual([a.status, b.status], [200, 200]);
+    assert.equal(await bal() - before, 3500);
+    assert.equal((await call('POST', `/admin/complaints/${r.body.id}/resolve`, { token: admin, body: { action: 'reject', note: 'Not valid' } })).status, 409);
+    assert.equal((await call('POST', '/admin/complaints/abc/resolve', { token: admin, body })).status, 400);
+    assert.equal((await call('GET', '/me/complaints', { token: consumer })).body[0].status, 'resolved');
+  });
+
+  test('payment mode: bad value 400, unknown customer 404, cash report shows COD customers', async () => {
+    assert.equal((await call('PUT', `/admin/customers/${f.customerId}/payment-mode`, { token: admin, body: { payment_mode: 'card' } })).status, 400);
+    assert.equal((await call('PUT', '/admin/customers/99999/payment-mode', { token: admin, body: { payment_mode: 'cod' } })).status, 404);
+    const r = await call('PUT', `/admin/customers/${f.customerId}/payment-mode`, { token: admin, body: { payment_mode: 'cod' } });
+    assert.equal(r.body.payment_mode, 'cod');
+    assert.equal((await call('GET', '/admin/cash?date=2026-02-30', { token: admin })).status, 400);
+    const cash = await call('GET', `/admin/cash?date=${day(-1)}`, { token: admin });
+    assert.equal(cash.status, 200);
+    assert.ok(cash.body.stops.some((s) => s.customer_id === f.customerId));
+    await call('PUT', `/admin/customers/${f.customerId}/payment-mode`, { token: admin, body: { payment_mode: 'wallet' } });
+  });
+});
