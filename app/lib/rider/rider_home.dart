@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -94,6 +96,15 @@ class _RiderHomeState extends State<RiderHome> {
           Expanded(child: Text('$done of $total stops done', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
           Text('${counts['pending']} to go · ${counts['not_delivered']} missed', style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12.5)),
         ]),
+        if (store.cashToday > 0) ...[
+          const SizedBox(height: 6),
+          Row(children: [
+            const Icon(Icons.payments_outlined, color: Color(0xFF7FE0A8), size: 18),
+            const SizedBox(width: 6),
+            Text('Cash with you: ${rupees(store.cashToday, decimals: true)}',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          ]),
+        ],
         const SizedBox(height: 10),
         ClipRRect(
           borderRadius: BorderRadius.circular(8),
@@ -278,6 +289,7 @@ class _StopTile extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 6),
                     child: StatusPill('${stop['delivery_instructions']}', fg: Brand.amber, bg: Brand.amberBg, icon: Icons.sticky_note_2_outlined),
                   ),
+                if (_cashPill(stop) case final pill?) Padding(padding: const EdgeInsets.only(top: 6), child: pill),
                 if (status == 'not_delivered') Text(humanize(stop['reason'] as String?), style: const TextStyle(color: Brand.red, fontWeight: FontWeight.w700)),
                 if (stop['_unsynced'] == true) const Text('⏳ waiting to sync', style: TextStyle(fontSize: 12)),
               ]),
@@ -287,6 +299,19 @@ class _StopTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Collect ₹70" on a cash-on-delivery stop, or "Cash ₹70" once taken.
+Widget? _cashPill(Map<String, dynamic> stop) {
+  final collected = (stop['cash_collected'] as num?)?.toInt() ?? 0;
+  final due = (stop['cash_due'] as num?)?.toInt() ?? 0;
+  if (collected > 0) {
+    return StatusPill('Cash ${rupees(collected, decimals: true)} collected', fg: Brand.green, bg: Brand.greenBg, icon: Icons.payments_outlined);
+  }
+  if (stop['payment_mode'] == 'cod' && due > 0 && stop['status'] != 'not_delivered') {
+    return StatusPill('Cash on delivery · collect ${rupees(due, decimals: true)}', fg: Brand.amber, bg: Brand.amberBg, icon: Icons.payments_outlined);
+  }
+  return null;
 }
 
 class _StopSheet extends StatefulWidget {
@@ -300,6 +325,25 @@ class _StopSheet extends StatefulWidget {
 class _StopSheetState extends State<_StopSheet> {
   int _bottles = 0;
   bool _busy = false;
+  late final bool _cod = widget.stop['payment_mode'] == 'cod';
+  late final TextEditingController _cash = TextEditingController(
+    text: _cod && ((widget.stop['cash_due'] as num?) ?? 0) > 0 ? ((widget.stop['cash_due'] as num) / 100).toStringAsFixed(0) : '',
+  );
+
+  @override
+  void dispose() {
+    _cash.dispose();
+    super.dispose();
+  }
+
+  /// Rupees typed by the rider, as paise. null = not a valid amount.
+  int? get _cashPaise {
+    final t = _cash.text.trim();
+    if (t.isEmpty) return 0;
+    final r = double.tryParse(t);
+    if (r == null || r < 0 || r > 10000) return null;
+    return (r * 100).round();
+  }
 
   Future<Position?> _location() async {
     try {
@@ -319,6 +363,11 @@ class _StopSheetState extends State<_StopSheet> {
   }
 
   Future<void> _mark(String type, {String? reason}) async {
+    final cash = type == 'delivered' ? _cashPaise : 0;
+    if (cash == null) {
+      toast(context, 'Enter the cash amount in rupees (up to ₹10,000), or leave it empty.', error: true);
+      return;
+    }
     setState(() => _busy = true);
     // Proof of delivery: GPS location + the tap time (server-estimated).
     final pos = await _location();
@@ -336,6 +385,7 @@ class _StopSheetState extends State<_StopSheet> {
       lat: pos?.latitude,
       lng: pos?.longitude,
       bottles: _bottles,
+      cashPaise: cash,
     );
     if (mounted) Navigator.pop(context);
   }
@@ -345,8 +395,11 @@ class _StopSheetState extends State<_StopSheet> {
     final s = widget.stop;
     final locked = widget.store.isLockedOut;
     final done = s['status'] == 'delivered';
-    return Padding(
-      padding: const EdgeInsets.all(16),
+    final cashTaken = ((s['cash_collected'] as num?) ?? 0) > 0;
+    // Cash box on cash-on-delivery stops until the cash is recorded (also after Delivered, if it was forgotten).
+    final showCash = !locked && _cod && !cashTaken;
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('${s['route_order']}. ${s['customer_name']}', style: Brand.display(26)),
         Text('${s['address']}', style: const TextStyle(fontSize: 16)),
@@ -384,12 +437,40 @@ class _StopSheetState extends State<_StopSheet> {
           Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text('$_bottles', style: const TextStyle(fontSize: 22))),
           IconButton.filledTonal(onPressed: () => setState(() => _bottles++), icon: const Icon(Icons.add)),
         ]),
+        if (showCash) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: _cash,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            decoration: InputDecoration(
+              labelText: 'Cash collected (₹)',
+              helperText: _cod ? 'Cash on delivery customer. Leave empty if they did not pay today.' : null,
+              helperMaxLines: 2,
+              prefixIcon: const Icon(Icons.payments_outlined),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ],
+        if (cashTaken) ...[
+          const SizedBox(height: 8),
+          Notice('Cash collected: ${rupees((s['cash_collected'] as num).toInt(), decimals: true)}', color: Colors.green, icon: Icons.payments_outlined),
+        ],
         const SizedBox(height: 12),
         if (locked)
           const Notice('Past 7:00 AM lockout. Stops can no longer be marked Delivered.', color: Colors.red, icon: Icons.lock)
-        else if (done)
-          const Notice('Delivered ✔', color: Colors.green, icon: Icons.check_circle)
-        else ...[
+        else if (done) ...[
+          const Notice('Delivered ✔', color: Colors.green, icon: Icons.check_circle),
+          if (showCash)
+            FilledButton.icon(
+              icon: const Icon(Icons.payments_outlined),
+              label: const Text('Save cash collected', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+              // A second Delivered action that only adds the cash; the server never charges twice.
+              onPressed: _busy ? null : () => _mark('delivered'),
+            ),
+        ] else ...[
           FilledButton.icon(
             icon: const Icon(Icons.check_circle, size: 30),
             label: const Text('DELIVERED', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),

@@ -80,8 +80,9 @@ async function lockDay(date) {
       if (o.skipped) {
         status = 'skipped';
         reason = o.skipKind; // 'skip' or 'vacation'
-      } else if (c.wallet_balance < o.price.net) {
+      } else if (c.payment_mode !== 'cod' && c.wallet_balance < o.price.net) {
         // Prepaid business: no balance, no delivery. Customer is told right away.
+        // Cash-on-delivery customers pay the rider at the door, so they are never skipped here.
         status = 'skipped';
         reason = 'low_balance';
         await notify(client, c.user_id, 'Delivery skipped: low balance',

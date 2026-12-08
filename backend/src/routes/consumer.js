@@ -10,6 +10,7 @@ const { loadCustomerPlan, plannedOrder, walletHealth } = require('../services/cu
 const { streakFor, badgesFor } = require('../services/rewards');
 const { isOfferLive } = require('../lib/offers');
 const v = require('../lib/validate');
+const complaints = require('../services/complaints');
 
 const router = express.Router();
 router.use(requireAuth('consumer'));
@@ -394,6 +395,26 @@ router.get('/offers', ah(async (_req, res) => {
   const today = time.istDate();
   const { rows } = await db.query('SELECT id, name, description, type, value, is_percent, min_amount, category, eligibility, usage_limit, starts_at, ends_at, is_active FROM offers');
   res.json(rows.filter((o) => isOfferLive(o, today)));
+}));
+
+// ---------- Complaints ----------
+// Recent deliveries the customer can complain about (last few days).
+router.get('/complaints/deliveries', ah(async (req, res) => {
+  res.json({ windowDays: complaints.WINDOW_DAYS, types: complaints.TYPES, deliveries: await complaints.recentDeliveries(req.user.id) });
+}));
+
+router.get('/complaints', ah(async (req, res) => res.json(await complaints.listForCustomer(req.user.id))));
+
+// Body: { delivery_id, type: spoilt|leaked|missed|other, description?, photo?: base64 JPEG/PNG }
+router.post('/complaints', ah(async (req, res) => {
+  res.status(201).json(await complaints.createComplaint(req.user.id, req.body));
+}));
+
+router.get('/complaints/:id/photo', ah(async (req, res) => {
+  const p = await complaints.photo(v.id(req.params.id, 'complaint id'), req.user.id);
+  res.setHeader('Content-Type', p.photo_mime);
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.send(p.photo);
 }));
 
 // ---------- Notifications ----------

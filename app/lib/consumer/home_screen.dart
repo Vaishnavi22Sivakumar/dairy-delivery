@@ -66,6 +66,12 @@ class HomeScreen extends StatelessWidget {
                 child: Notice('${wallet['warning']} Tap to recharge.', color: Colors.red, icon: Icons.account_balance_wallet_outlined),
               ),
             ),
+          if (((wallet['cashDue'] as num?) ?? 0) > 0)
+            FadeIn(
+              index: i++,
+              child: Notice('Cash on delivery: ${rupees(wallet['cashDue'] as num, decimals: true)} due. Pay your rider in cash, or recharge the wallet.',
+                  color: Colors.blue, icon: Icons.payments_outlined),
+            ),
           FadeIn(index: i++, child: _TomorrowHero(t: tomorrow, cutoff: cutoff, serverTime: h['serverTime'] as String?, onChanged: reload)),
           FadeIn(index: i++, child: _StreakCard(streak: h['streak'] as int, badges: badges)),
           FadeIn(

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import 'complaints_screen.dart';
 import 'edit_profile_screen.dart';
 import 'help_sheet.dart';
 import 'notifications_screen.dart';
@@ -72,6 +73,12 @@ class AccountScreen extends StatelessWidget {
                   label: 'Monthly statement',
                   sub: 'What you paid, month by month',
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StatementScreen())),
+                ),
+                _Item(
+                  icon: Icons.report_problem_outlined,
+                  label: 'Problems & refunds',
+                  sub: 'Spoilt, leaking or missed milk',
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ComplaintsScreen())),
                 ),
                 _Item(
                   icon: Icons.notifications_none,

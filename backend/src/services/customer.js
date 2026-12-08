@@ -33,15 +33,19 @@ function plannedOrder(plan, date) {
 async function walletHealth(customerId, client = db) {
   const s = await getSettings(client);
   const plan = await loadCustomerPlan(customerId, client);
-  const { rows: [c] } = await client.query('SELECT wallet_balance FROM customers WHERE user_id = $1', [customerId]);
+  const { rows: [c] } = await client.query('SELECT wallet_balance, payment_mode FROM customers WHERE user_id = $1', [customerId]);
   const today = time.istDate();
   const active = plan.subscriptions.filter((sub) => !sub.end_date || sub.end_date >= today);
   const prices = Object.fromEntries(Object.values(plan.products).map((p) => [p.id, p.price]));
   const dailyCost = averageDailyCost(active, prices, time.addDays(today, 1));
   const daysCovered = dailyCost > 0 ? Math.floor(c.wallet_balance / dailyCost) : null;
-  const low = dailyCost > 0 && c.wallet_balance < dailyCost * s.lowBalanceDays;
+  const cod = c.payment_mode === 'cod';
+  // Cash-on-delivery customers pay the rider, so a low wallet is not a warning; a negative one is money due.
+  const low = !cod && dailyCost > 0 && c.wallet_balance < dailyCost * s.lowBalanceDays;
   return {
     balance: c.wallet_balance,
+    paymentMode: c.payment_mode,
+    cashDue: cod && c.wallet_balance < 0 ? -c.wallet_balance : 0,
     dailyCost,
     daysCovered,
     lowBalance: low,

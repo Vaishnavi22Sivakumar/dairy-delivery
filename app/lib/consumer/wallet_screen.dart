@@ -18,6 +18,7 @@ class WalletScreen extends StatelessWidget {
     'admin_credit': Icons.support_agent,
     'admin_debit': Icons.support_agent,
     'refund': Icons.undo,
+    'cash': Icons.payments_outlined,
   };
 
   @override

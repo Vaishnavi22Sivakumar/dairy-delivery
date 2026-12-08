@@ -429,8 +429,11 @@ class TileGrid extends StatelessWidget {
 
 /// KPI tile used across admin pages.
 class Kpi extends StatelessWidget {
-  const Kpi({super.key, required this.label, required this.value, this.note, this.noteColor = Brand.green, this.icon});
+  const Kpi({super.key, required this.label, required this.value, this.note, this.noteColor = Brand.green, this.icon, this.money});
   final String label;
+
+  /// Show the value (paise) as rupees. Defaults to true for revenue and wallet labels.
+  final bool? money;
   final num value;
   final String? note;
   final Color noteColor;
@@ -449,7 +452,7 @@ class Kpi extends StatelessWidget {
             tween: Tween(begin: 0, end: value.toDouble()),
             duration: const Duration(milliseconds: 1100),
             curve: Brand.ease,
-            builder: (_, v, _) => Text(label.toLowerCase().contains('revenue') || label.toLowerCase().contains('wallet') ? rupees(v.round()) : '${v.round()}',
+            builder: (_, v, _) => Text(money ?? (label.toLowerCase().contains('revenue') || label.toLowerCase().contains('wallet')) ? rupees(v.round()) : '${v.round()}',
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 24), maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
           if (note != null) Text(note!, style: TextStyle(color: noteColor, fontWeight: FontWeight.w700, fontSize: 12)),

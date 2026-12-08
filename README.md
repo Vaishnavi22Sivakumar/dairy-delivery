@@ -26,6 +26,8 @@ Useful demo customers:
 - **9100000020**: brand-new subscriber on the "Milk at ₹1 for 7 days" offer.
 - **9100000004**: low wallet balance, so the low-balance warning shows.
 - **9100000006**: was on vacation for 3 days last week (streak frozen, not broken).
+- **9100000019**: pays cash on delivery. Rider B sees "collect ₹…" on this stop and enters the cash taken.
+- **9100000002** and **9100000007**: each has an open complaint about yesterday's milk (one with a photo) in the admin Complaints queue.
 
 ## Running the backend locally
 
@@ -107,7 +109,11 @@ Usage limits are counted from `offer_redemptions` under the customer lock. A red
 
 **Vacation and streaks.** A vacation pause or a skip *freezes* the streak: it neither breaks it nor adds to it. Customers should not be punished for planning ahead, and a pause that resets their streak would push them to cancel instead of pausing. What breaks a streak is a failed payment (delivery skipped for low balance) or a not-delivered caused at the customer's end (not home, gate locked, address not found). A miss caused by us (*missed delivery window*) is neutral.
 
-**Low balance.** The warning shows when the balance covers fewer than 2 days (configurable) of the average daily cost. At lock time, if the wallet can't cover tomorrow's order, that day is skipped with reason `low_balance` and the customer is notified, so the business never delivers on credit.
+**Complaints (spoilt, leaking, missed).** The customer picks one of their deliveries from the last 3 days, says what went wrong and, for spoilt or leaking milk, adds a photo (required). The app shrinks the photo on the phone (1024 px, JPEG quality 70, usually under 200 KB) and sends it as base64; the server checks the real file bytes are JPEG or PNG, caps it at 400 KB and stores it in Postgres (`bytea`), so there is no extra storage service to run. One complaint per delivery (unique key). Admin sees an open-first queue with the photo, the rider and what that day cost, then resolves with an optional refund or rejects with a reason. The refund can't be more than the delivery charged (nothing for a day that wasn't charged) and goes through the same wallet code with the key `complaint:<id>`, so a double click, a retry or two admins at once credit it once. The customer is notified either way and sees the outcome under Account → Problems & refunds.
+
+**Cash on delivery.** Admin switches a customer to *Cash* (Customers → tap a customer). A cash customer is never skipped for low balance. Each delivery still debits the wallet, which may go below zero: that is the money owed. The rider sees *Cash on delivery · collect ₹X* (today's milk plus anything owed) and types what was actually taken when tapping Delivered. The amount travels inside the same offline action, with the same UUID, so a replayed queue can't record it twice, and it is credited with the key `cash:<delivery id>`, so even a second tap on the stop records cash at most once. If the rider forgot the cash, the stop sheet lets them add it after Delivered. Admin → Cash collection shows each rider's total for the day, stop by stop, plus how much cash customers still owe.
+
+**Low balance.** The warning shows when the balance covers fewer than 2 days (configurable) of the average daily cost. At lock time, if the wallet can't cover tomorrow's order, that day is skipped with reason `low_balance` and the customer is notified, so the business never delivers on credit (cash-on-delivery customers are the one exception, see above).
 
 ## API overview
 
@@ -116,17 +122,17 @@ All routes except `/auth/*`, `/health` and `/payments/webhook` need `Authorizati
 | Area | Routes |
 | --- | --- |
 | Auth | `POST /auth/otp/request`, `POST /auth/otp/verify` |
-| Consumer | `GET /me/home`, `GET/PUT /me/profile`, `GET /me/products`, `GET/POST /me/subscriptions`, `PATCH/DELETE /me/subscriptions/:id`, `POST /me/skip`, `GET/POST /me/pauses`, `DELETE /me/pauses/:id`, `GET/POST /me/addons`, `DELETE /me/addons/:id`, `GET /me/wallet`, `GET /me/statement?month=YYYY-MM`, `GET /me/calendar?month=YYYY-MM`, `GET /me/offers`, `GET /me/notifications`, `POST /me/device-token` |
+| Consumer | `GET /me/home`, `GET/PUT /me/profile`, `GET /me/products`, `GET/POST /me/subscriptions`, `PATCH/DELETE /me/subscriptions/:id`, `POST /me/skip`, `GET/POST /me/pauses`, `DELETE /me/pauses/:id`, `GET/POST /me/addons`, `DELETE /me/addons/:id`, `GET /me/wallet`, `GET /me/statement?month=YYYY-MM`, `GET /me/calendar?month=YYYY-MM`, `GET /me/offers`, `GET /me/notifications`, `POST /me/device-token`, `GET /me/complaints/deliveries`, `GET/POST /me/complaints`, `GET /me/complaints/:id/photo` |
 | Payments | `GET /payments/status`, `GET /payments/recharge/preview?amount=`, `POST /payments/recharge/order`, `POST /payments/recharge/verify`, `POST /payments/webhook` |
 | Rider | `GET /rider/route`, `POST /rider/stops/:id/mark`, `POST /rider/sync`, `PUT /rider/route/order` |
-| Admin | `GET/POST /admin/products`, `PATCH /admin/products/:id`, `GET /admin/customers`, `GET/POST /admin/customers/:id/wallet`, `GET /admin/demand[?format=csv]`, `GET/POST /admin/riders`, `PUT /admin/riders/:id/route`, `GET /admin/status`, `GET/PUT /admin/settings`, `GET/POST /admin/offers`, `PATCH /admin/offers/:id`, `GET /admin/reports/daily` |
+| Admin | `GET/POST /admin/products`, `PATCH /admin/products/:id`, `GET /admin/customers`, `GET/POST /admin/customers/:id/wallet`, `GET /admin/demand[?format=csv]`, `GET/POST /admin/riders`, `PUT /admin/riders/:id/route`, `GET /admin/status`, `GET/PUT /admin/settings`, `GET/POST /admin/offers`, `PATCH /admin/offers/:id`, `GET /admin/reports/daily`, `PUT /admin/customers/:id/payment-mode`, `GET /admin/complaints?status=open\|resolved\|rejected\|all`, `GET /admin/complaints/:id/photo`, `POST /admin/complaints/:id/resolve`, `GET /admin/cash?date=` |
 
-Amounts in the API are paise (₹60 = 6000). Exception: admin product prices and manual wallet adjustments take rupees, because people type them.
+Amounts in the API are paise (₹60 = 6000). Exception: admin product prices, manual wallet adjustments and complaint refunds take rupees, because people type them. The rider's `cash_collected` is paise like the rest of the sync payload.
 
 ## Scope cuts
 
-- Complaints with photos, referral codes, levels and scratch cards are not built.
-- Cash on delivery is not built. All customers are prepaid.
+- Referral codes, Silver/Gold levels and scratch cards are not built (see next steps below).
+- Complaint photos live in Postgres to avoid running file storage. Fine for a few thousand complaints; move them to object storage (S3 or Cloudflare R2) once the table grows past a few GB.
 - Proof-of-delivery photos are uploaded by the app to Firebase Storage; the backend stores the URL. GPS + timestamp is accepted as proof on its own.
 - Push notifications are sent through FCM only if `FIREBASE_SERVICE_ACCOUNT` is set. Otherwise they are stored in-app (`/me/notifications`).
 
@@ -156,7 +162,14 @@ Today's delivered-on-time rate per route (delivered ÷ locked stops, live until 
 The delivery streak with milestone rewards. It rewards exactly the behaviour we want (staying subscribed with a funded wallet), and because vacations freeze it, customers pause instead of cancelling. Abuse controls: the ₹1 intro offer applies only to accounts with no previous delivery, is counted per delivered day (not per signup), and is capped at 7. Every reward is computed on the server and written with a unique key, so it can't be claimed twice. Next I would add one intro offer per delivery address and per device, because fake accounts still need a real address to receive milk.
 
 **8. What I cut, and the next week.**
-Cut: complaints with photos, referral codes, Silver/Gold levels, scratch cards, cash on delivery and a rider leaderboard. I kept the core flows solid instead: cutoff, lockout, offline sync and wallet safety. Next week: complaints with refund-to-wallet, per-address offer limits, referrals credited after the friend's first paid delivery, a 7:30 PM "order locks soon" reminder, and a demand forecast using weekday and festival history.
+Built after the first cut: complaints with photos and refund-to-wallet, and cash on delivery with per-stop cash collection. Still cut: referral codes, Silver/Gold levels, scratch cards and a rider leaderboard. I kept the core flows solid instead: cutoff, lockout, offline sync and wallet safety.
+
+Next steps, simplest first, each reusing the wallet's idempotency keys:
+1. **Referrals.** A `referral_code` per customer and `referred_by` at signup. Credit both wallets with the key `referral:<new customer id>` only after the friend's first *paid* delivery, so fake signups earn nothing; one referral reward per delivery address.
+2. **Levels (Silver/Gold).** No new table: compute from delivered days in the last 90 days (for example 60+ = Silver, 80+ = Gold) and show the badge; perks are an `offers` row with eligibility `level`.
+3. **Scratch cards.** Award a card at a milestone (`scratch:<customer>:<milestone>`), pick the prize on the server when it is created (never on the phone), and credit it with that key when scratched.
+
+Also next: per-address offer limits, a 7:30 PM "order locks soon" reminder, and a demand forecast using weekday and festival history.
 
 ## Where AI was used
 

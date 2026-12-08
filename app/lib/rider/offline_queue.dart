@@ -95,6 +95,9 @@ class RiderStore extends ChangeNotifier {
     return at != null && !serverNow.isBefore(DateTime.parse(at));
   }
 
+  /// Cash collected on this phone today, including taps not yet synced.
+  int get cashToday => stops.fold(0, (m, s) => m + ((s['cash_collected'] as num?)?.toInt() ?? 0));
+
   List<Map<String, dynamic>> get stops => ((route?['stops'] as List?) ?? []).cast<Map<String, dynamic>>();
 
   /// Record a tap. Works fully offline.
@@ -105,6 +108,7 @@ class RiderStore extends ChangeNotifier {
     double? lat,
     double? lng,
     int bottles = 0,
+    int cashPaise = 0,
   }) async {
     final action = <String, dynamic>{
       'client_action_id': const Uuid().v4(),
@@ -114,6 +118,9 @@ class RiderStore extends ChangeNotifier {
       if (lat != null) 'lat': lat,
       if (lng != null) 'lng': lng,
       'bottles_collected': bottles,
+      // Cash on delivery. Part of the same action, so it rides the same UUID:
+      // the server records it once however many times the queue is replayed.
+      if (cashPaise > 0) 'cash_collected': cashPaise,
       'device_time': DateTime.now().toUtc().toIso8601String(),
       // Monotonic timestamp of the tap; converted to age_ms when sent.
       '_tap_mono': await MonotonicClock.nowMs(),
@@ -131,6 +138,7 @@ class RiderStore extends ChangeNotifier {
       if (s == null) continue;
       s['status'] = a['type'];
       s['reason'] = a['reason'];
+      if (a['cash_collected'] is int && (s['cash_collected'] ?? 0) == 0) s['cash_collected'] = a['cash_collected'];
       s['_unsynced'] = true;
     }
   }
