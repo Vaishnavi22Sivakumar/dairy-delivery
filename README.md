@@ -5,8 +5,10 @@ A daily milk subscription app with three roles (Consumer, Rider, Admin) sharing 
 | Part | Stack | Folder |
 | --- | --- | --- |
 | Backend API | Node.js + Express, PostgreSQL | `backend/` |
-| Consumer + Rider app | Flutter (Android APK) | `app/` *(in progress)* |
-| Admin panel | Flutter Web | `admin/` *(in progress)* |
+| Consumer + Rider + Admin app | Flutter (Android APK, one app, role picked by login) | `app/` |
+| Admin panel on the web | The same Flutter app built for the web | `app/` (GitHub Pages) |
+
+**Live:** API https://dairy-backend-n6uh.onrender.com · Admin web https://vaishnavi22sivakumar.github.io/dairy-delivery/ · APK https://github.com/Vaishnavi22Sivakumar/dairy-delivery/releases/download/latest-apk/worli-dairy.apk
 
 ## Test logins
 
@@ -33,10 +35,43 @@ cp .env.example .env          # set DATABASE_URL
 npm install
 npm run reset                 # create schema + seed demo data
 npm run dev                   # http://localhost:4000/health
-npm test                      # unit + integration tests (needs a local dairy_test database)
+npm test                      # unit, integration and API error-case tests (needs a local dairy_test database)
 ```
 
 Tests use a separate database, `postgres://postgres:postgres@localhost:5432/dairy_test` by default (override with `TEST_DATABASE_URL`). They drop and recreate its schema.
+
+## Running the app locally
+
+Needs the latest stable Flutter (Dart 3.14 or newer) and, for Android, Android Studio with an emulator or a phone with USB debugging on.
+
+```bash
+cd app
+flutter pub get
+# Against the live backend (default):
+flutter run                                   # Android phone or emulator
+flutter run -d chrome                         # web (admin panel and every role)
+# Against the backend on your own computer:
+flutter run --dart-define=API_URL=http://10.0.2.2:4000      # Android emulator
+flutter run --dart-define=API_URL=http://192.168.1.20:4000  # real phone: your computer's Wi-Fi IP
+flutter run -d chrome --dart-define=API_URL=http://localhost:4000
+flutter test                                  # widget tests
+```
+
+## Shipping a change
+
+Everything deploys from the `main` branch. Work on a branch, open a pull request, and merge when the checks are green.
+
+| Part | What happens on merge to `main` | Where to watch |
+| --- | --- | --- |
+| Backend | Render pulls `main`, runs `npm ci`, then `npm run start:prod` (runs migrations, seeds only an empty database). Live in about 3 minutes. | Render dashboard → dairy-backend → Events / Logs |
+| Android APK | GitHub Actions builds `worli-dairy.apk` and replaces it on the `latest-apk` release. The download link never changes. Every build is signed with the same demo key, so it installs over the previous version. | Actions → App build |
+| Admin web | The same workflow builds the web app and publishes it to GitHub Pages. | Actions → App build → web |
+
+Checks on every pull request: `Backend tests` (unit and API tests on a fresh Postgres) and `App build` (analyze, tests, APK). The APK from a pull request is attached to its run under Artifacts, so you can try it before merging.
+
+To change an environment value (for example the Razorpay keys), edit it in Render → dairy-backend → Environment and save. Render restarts with it, no code change needed.
+
+Database changes go in `backend/db/schema.sql` written so they can run again safely (`CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`), because the start command applies the file on every deploy.
 
 ## Hosting (free tiers)
 
