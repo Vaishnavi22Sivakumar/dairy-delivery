@@ -3,7 +3,9 @@ import 'package:uuid/uuid.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
+import '../core/theme.dart';
 import '../core/ui.dart';
+import 'admin_table.dart';
 
 class CustomersPage extends StatefulWidget {
   const CustomersPage({super.key});
@@ -12,8 +14,6 @@ class CustomersPage extends StatefulWidget {
 }
 
 class _CustomersPageState extends State<CustomersPage> {
-  String _q = '';
-
   String _subs(Map c) => (c['subscriptions'] as List)
       .cast<Map>()
       .map((s) => '${s['quantity']}× ${s['product']} ${s['unit']} (${s['frequency'] == 'weekdays' ? (s['weekdays'] as List).map((d) => weekdayNames[d as int]).join('/') : s['frequency']})')
@@ -24,35 +24,56 @@ class _CustomersPageState extends State<CustomersPage> {
     return Loader<List>(
       load: () async => (await Api.instance.get('/admin/customers')) as List,
       builder: (context, list, reload) {
-        final customers = list.cast<Map>().where((c) => '${c['name']} ${c['phone']}'.toLowerCase().contains(_q.toLowerCase())).toList();
-        return ListView(padding: const EdgeInsets.all(12), children: [
-          TextField(
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search name or phone', border: OutlineInputBorder()),
-            onChanged: (v) => setState(() => _q = v),
-          ),
-          const SizedBox(height: 8),
-          for (final c in customers)
-            Card(
-              child: ListTile(
-                title: Text('${c['name']} · ${c['phone']}'),
-                subtitle: Text('${_subs(c).isEmpty ? 'No active subscription' : _subs(c)}\n${c['rider_name'] ?? 'No rider'} · stop ${c['route_order']} · ${c['address']}'),
-                isThreeLine: true,
-                trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text(rupees(c['wallet_balance'] as num, decimals: true), style: const TextStyle(fontWeight: FontWeight.bold)),
-                  const Text('wallet', style: TextStyle(fontSize: 11)),
-                ]),
-                onTap: () async {
-                  await showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    useSafeArea: true,
-                    builder: (_) => _WalletSheet(customer: c),
-                  );
-                  reload();
-                },
-              ),
-            ),
-        ]);
+        final customers = list.cast<Map>();
+        num bal(Map c) => c['wallet_balance'] as num;
+        final low = customers.where((c) => bal(c) < 10000).length;
+        final float = customers.fold<num>(0, (a, c) => a + bal(c));
+        final active = customers.where((c) => (c['subscriptions'] as List).isNotEmpty).length;
+        return AdminTable(
+          title: 'Customers',
+          subtitle: '${customers.length} customers · $active with an active plan',
+          searchHint: 'Search name, phone, address or rider',
+          rows: customers,
+          header: Wrap(spacing: 12, runSpacing: 12, children: [
+            Kpi(label: 'Customers', value: customers.length, icon: Icons.people_outline, note: '$active on a plan'),
+            Kpi(label: 'Wallet float', value: float, icon: Icons.account_balance_wallet_outlined, note: 'Held across all wallets'),
+            Kpi(label: 'Low balance (< ₹100)', value: low, icon: Icons.warning_amber, note: low == 0 ? 'All good' : 'Needs a reminder', noteColor: low == 0 ? Brand.green : Brand.red),
+          ]),
+          filters: [
+            ('Low balance', (c) => bal(c) < 10000),
+            ('No plan', (c) => (c['subscriptions'] as List).isEmpty),
+            ('No rider', (c) => c['rider_name'] == null),
+          ],
+          columns: [
+            AdminColumn('Customer', (c) => '${c['name']}', flex: 3, cell: (c) => Row(children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: Brand.sky, borderRadius: BorderRadius.circular(10)),
+                    child: Text('${c['name']}'.isEmpty ? '?' : '${c['name']}'.split(' ').map((w) => w.isEmpty ? '' : w[0]).take(2).join(),
+                        style: const TextStyle(color: Brand.blue, fontWeight: FontWeight.w800, fontSize: 12)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('${c['name']}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+                ])),
+            AdminColumn('Phone', (c) => '+91 ${c['phone']}', flex: 2),
+            AdminColumn('Plan', (c) => _subs(c).isEmpty ? 'No active plan' : _subs(c), flex: 4),
+            AdminColumn('Rider · stop', (c) => '${c['rider_name'] ?? 'Unassigned'}${c['route_order'] != null ? ' · ${c['route_order']}' : ''}', flex: 2),
+            AdminColumn('Address', (c) => '${c['address'] ?? ''}', flex: 3),
+            AdminColumn('Wallet', (c) => rupees(bal(c), decimals: true), numeric: true, sortKey: (c) => bal(c), flex: 2,
+                cell: (c) => Text(rupees(bal(c), decimals: true), style: TextStyle(fontWeight: FontWeight.w800, color: bal(c) < 10000 ? Brand.red : Brand.ink))),
+          ],
+          onRowTap: (c) async {
+            await showModalBottomSheet(
+              context: context,
+              isScrollControlled: true,
+              useSafeArea: true,
+              builder: (_) => _WalletSheet(customer: c),
+            );
+            reload();
+          },
+        );
       },
     );
   }

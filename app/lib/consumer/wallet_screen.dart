@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
+import '../core/theme.dart';
 import '../core/ui.dart';
 import 'razorpay_pay.dart';
 import 'statement_screen.dart';
@@ -30,28 +31,46 @@ class WalletScreen extends StatelessWidget {
         final txs = (w['transactions'] as List).cast<Map>();
         final offers = (w['offers'] as List).cast<Map>();
         return ListView(children: [
-          Card(
-            margin: const EdgeInsets.all(16),
-            color: Theme.of(context).colorScheme.primaryContainer,
-            child: Padding(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+            child: Text('Wallet', style: Brand.display(28)),
+          ),
+          FadeIn(
+            child: Container(
+              margin: const EdgeInsets.all(16),
               padding: const EdgeInsets.all(20),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Brand.blue, Brand.ink]),
+                borderRadius: BorderRadius.circular(26),
+                boxShadow: const [BoxShadow(color: Color(0x401C2554), blurRadius: 30, offset: Offset(0, 14))],
+              ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Wallet balance'),
-                Text(rupees(w['balance'] as num, decimals: true), style: Theme.of(context).textTheme.displaySmall),
-                if (w['daysCovered'] != null) Text('Covers about ${w['daysCovered']} days of your deliveries'),
-                const SizedBox(height: 12),
+                const Text('BALANCE', style: TextStyle(color: Color(0xB3FFFFFF), fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: .8)),
+                const SizedBox(height: 4),
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: (w['balance'] as num).toDouble()),
+                  duration: const Duration(milliseconds: 1100),
+                  curve: Brand.ease,
+                  builder: (_, v, _) => Text(rupees(v.round(), decimals: true), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 38)),
+                ),
+                Text(w['daysCovered'] != null ? 'Covers about ${w['daysCovered']} days of your deliveries' : 'Deliveries are paid from here, only when delivered',
+                    style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 13)),
+                const SizedBox(height: 16),
                 Row(children: [
                   FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Brand.ink),
                     icon: const Icon(Icons.add),
                     label: const Text('Recharge'),
                     onPressed: () async {
                       if (await _recharge(context)) reload();
                     },
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   OutlinedButton(
+                    style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0x66FFFFFF), width: 1.5)),
                     onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StatementScreen())),
-                    child: const Text('Monthly statement'),
+                    child: const Text('Statement'),
                   ),
                 ]),
               ]),
@@ -60,15 +79,30 @@ class WalletScreen extends StatelessWidget {
           if (w['warning'] != null) Notice(w['warning'] as String, color: Colors.red, icon: Icons.warning_amber),
           if (offers.isNotEmpty) const Section('Offers for you'),
           for (final o in offers)
-            ListTile(
-              leading: const Icon(Icons.local_offer, color: Colors.green),
-              title: Text(o['name'] as String),
-              subtitle: Text(o['description'] as String),
+            PaperCard(
+              color: Brand.greenBg,
+              child: Row(children: [
+                const Icon(Icons.local_offer, color: Brand.green),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(o['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text(o['description'] as String, style: const TextStyle(color: Brand.ink2, fontSize: 12.5)),
+                  ]),
+                ),
+              ]),
             ),
           const Section('Transactions'),
+          if (txs.isEmpty)
+            const EmptyState(
+              compact: true,
+              art: EmptyArt.wallet,
+              title: 'No transactions yet',
+              message: 'Recharge once and every delivery is paid automatically. We remind you 2 days before you run low.',
+            ),
           for (final t in txs)
             ListTile(
-              leading: Icon(_icons[t['type']] ?? Icons.receipt_long),
+              leading: Container(width: 40, height: 40, decoration: BoxDecoration(color: (t['amount'] as num) > 0 ? Brand.greenBg : Brand.cream2, borderRadius: BorderRadius.circular(12)), child: Icon(_icons[t['type']] ?? Icons.receipt_long, size: 20, color: (t['amount'] as num) > 0 ? Brand.green : Brand.ink2)),
               title: Text(t['description'] as String),
               subtitle: Text([
                 '${prettyDate(istDate(DateTime.parse(t['created_at'] as String)))} ${istTime(t['created_at'] as String)}',
@@ -77,7 +111,7 @@ class WalletScreen extends StatelessWidget {
               ].join(' · ')),
               trailing: Text(
                 '${(t['amount'] as num) > 0 ? '+' : '−'}${rupees((t['amount'] as num).abs(), decimals: true)}',
-                style: TextStyle(fontWeight: FontWeight.bold, color: (t['amount'] as num) > 0 ? Colors.green.shade700 : null),
+                style: TextStyle(fontWeight: FontWeight.bold, color: (t['amount'] as num) > 0 ? Brand.green : null),
               ),
             ),
           const SizedBox(height: 24),

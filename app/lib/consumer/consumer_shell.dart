@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/theme.dart';
 import 'account_screen.dart';
-import 'calendar_screen.dart';
 import 'home_screen.dart';
+import 'orders_screen.dart';
 import 'plan_screen.dart';
 import 'wallet_screen.dart';
 
@@ -18,28 +19,74 @@ class _ConsumerShellState extends State<ConsumerShell> {
 
   void goTo(int tab) => setState(() => _tab = tab);
 
+  static const _items = [
+    (Icons.home_outlined, Icons.home_rounded, 'Home'),
+    (Icons.event_repeat_outlined, Icons.event_repeat, 'Plan'),
+    (Icons.receipt_long_outlined, Icons.receipt_long, 'Orders'),
+    (Icons.account_balance_wallet_outlined, Icons.account_balance_wallet, 'Wallet'),
+    (Icons.person_outline, Icons.person, 'Account'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final pages = [
       HomeScreen(onGoTo: goTo),
       const PlanScreen(),
-      const CalendarScreen(),
+      const OrdersScreen(),
       const WalletScreen(),
-      AccountScreen(onLogout: widget.onLogout),
+      AccountScreen(onLogout: widget.onLogout, onGoTo: goTo),
     ];
     return Scaffold(
-      // Rebuild the tab each time it is selected so it shows fresh data.
-      body: SafeArea(child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab])),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: goTo,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.event_repeat_outlined), selectedIcon: Icon(Icons.event_repeat), label: 'My plan'),
-          NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Calendar'),
-          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Wallet'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Account'),
-        ],
+      extendBody: true,
+      body: SafeArea(
+        bottom: false,
+        // Fade-through between tabs; each tab rebuilds so it shows fresh data.
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 380),
+          switchInCurve: Brand.ease,
+          transitionBuilder: (c, a) => FadeTransition(
+            opacity: a,
+            child: SlideTransition(position: Tween(begin: const Offset(0, .025), end: Offset.zero).animate(a), child: c),
+          ),
+          child: KeyedSubtree(key: ValueKey(_tab), child: Padding(padding: const EdgeInsets.only(bottom: 84), child: pages[_tab])),
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          height: 68,
+          decoration: BoxDecoration(
+            color: Brand.ink,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: const [BoxShadow(color: Color(0x401C2554), blurRadius: 24, offset: Offset(0, 10))],
+          ),
+          child: Row(children: [
+            for (var i = 0; i < _items.length; i++)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: i == _tab,
+                  label: _items[i].$3,
+                  child: InkResponse(
+                    onTap: () => goTo(i),
+                    radius: 36,
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      AnimatedContainer(
+                        duration: Brand.fast,
+                        curve: Brand.ease,
+                        padding: EdgeInsets.symmetric(horizontal: i == _tab ? 16 : 8, vertical: 4),
+                        decoration: BoxDecoration(color: i == _tab ? Colors.white.withValues(alpha: .14) : Colors.transparent, borderRadius: BorderRadius.circular(12)),
+                        child: Icon(i == _tab ? _items[i].$2 : _items[i].$1, color: i == _tab ? Colors.white : const Color(0xFF9AA1C4), size: 22),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(_items[i].$3,
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: i == _tab ? Colors.white : const Color(0xFF9AA1C4))),
+                    ]),
+                  ),
+                ),
+              ),
+          ]),
+        ),
       ),
     );
   }

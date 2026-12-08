@@ -7,6 +7,8 @@ on:
   push:
     branches: [main]
     paths: ['app/**', '.github/workflows/app.yml']
+  pull_request:
+    paths: ['app/**', '.github/workflows/app.yml']
   workflow_dispatch:
 
 permissions:
@@ -28,18 +30,20 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build apk --release
-      - run: cp build/app/outputs/flutter-apk/app-release.apk fresh-dairy.apk
+      - run: cp build/app/outputs/flutter-apk/app-release.apk worli-dairy.apk
       - uses: actions/upload-artifact@v4
-        with: { name: fresh-dairy-apk, path: app/fresh-dairy.apk }
-      - uses: softprops/action-gh-release@v2
+        with: { name: worli-dairy.apk, path: app/worli-dairy.apk }
+      - if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
           name: Latest APK
-          body: Built from ${{ github.sha }}. Install fresh-dairy.apk on Android (allow installs from unknown sources).
-          files: app/fresh-dairy.apk
+          body: Built from ${{ github.sha }}. Install worli-dairy.apk on Android (allow installs from unknown sources).
+          files: app/worli-dairy.apk
           make_latest: true
 
   web:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: app } }
     environment: { name: github-pages, url: '${{ steps.deploy.outputs.page_url }}' }
