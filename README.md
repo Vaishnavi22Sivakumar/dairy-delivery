@@ -21,6 +21,17 @@ OTP for every account is **123456** (fixed mock OTP).
 | Rider B (Suresh) | 9000000012 |
 | Consumer | 9100000001 … 9100000020 |
 
+In the format the brief asks for:
+
+| Role | Account state | Login (phone) | OTP |
+| --- | --- | --- | --- |
+| Consumer | Active subscription, wallet balance, a running streak, 7 days of history | 9100000001 | 123456 |
+| Consumer | New account with no subscription | 9100000099 (any unused 10-digit number signs up a new consumer) | 123456 |
+| Rider | Has a route assigned for today | 9000000011 | 123456 |
+| Admin | Full access (APK or the web admin) | 9000000001 | 123456 |
+
+Razorpay is in test mode: pay with Razorpay's published test cards or the test UPI ID `success@razorpay`.
+
 Useful demo customers:
 - **9100000016**: on a 6-day streak. The next delivery earns the 7-day badge and ₹20.
 - **9100000020**: brand-new subscriber on the "Milk at ₹1 for 7 days" offer.
