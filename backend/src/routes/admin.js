@@ -151,6 +151,22 @@ router.put('/customers/:id/payment-mode', ah(async (req, res) => {
 }));
 
 // ---------- Complaints ----------
+// Razorpay recharges with the gateway's view: status, method, failure reason,
+// how many wallet credits each order produced (must be 0 or 1) and which
+// webhook events Razorpay delivered for it. For support and audits.
+router.get('/payments', ah(async (req, res) => {
+  const { rows } = await db.query(
+    `SELECT p.razorpay_order_id AS "orderId", p.razorpay_payment_id AS "paymentId", p.customer_id AS "customerId",
+            u.phone, p.amount, p.bonus, p.status, p.method, p.failure_reason AS reason,
+            p.created_at AS "createdAt", p.paid_at AS "paidAt", p.acknowledged_at AS "acknowledgedAt",
+            (SELECT COUNT(*)::int FROM wallet_transactions w WHERE w.idempotency_key = 'razorpay:' || p.razorpay_order_id) AS credits,
+            COALESCE((SELECT json_agg(e.event ORDER BY e.received_at) FROM razorpay_events e WHERE e.order_id = p.razorpay_order_id), '[]') AS webhooks
+     FROM payments p JOIN users u ON u.id = p.customer_id
+     ORDER BY p.created_at DESC LIMIT 100`,
+  );
+  res.json(rows);
+}));
+
 router.get('/complaints', ah(async (req, res) => res.json(await complaints.listForAdmin(req.query.status))));
 
 router.get('/complaints/:id/photo', ah(async (req, res) => {

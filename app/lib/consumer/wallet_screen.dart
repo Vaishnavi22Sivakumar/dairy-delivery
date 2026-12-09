@@ -176,6 +176,7 @@ class _RechargeSheet extends StatefulWidget {
 class _RechargeSheetState extends State<_RechargeSheet> {
   int _amount = 1000;
   Map? _preview;
+  bool _picked = false;
   Map? _upsell; // what a ₹2,000 recharge would earn, from the server
   bool _loading = false;
 
@@ -240,7 +241,12 @@ class _RechargeSheetState extends State<_RechargeSheet> {
             Notice('${_upsell!['offer']['name']}: recharge ${rupees(200000)} or more to get ${rupees(_upsell!['bonus'] as num)} extra.', color: Colors.blue),
           const SizedBox(height: 12),
           FilledButton(
-            onPressed: () => Navigator.pop(context, _amount),
+            onPressed: _picked
+                ? null
+                : () {
+                    _picked = true; // a double tap can't start two payments
+                    Navigator.pop(context, _amount);
+                  },
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
             child: Text('Pay ${rupees(_amount * 100)} with UPI or card'),
           ),

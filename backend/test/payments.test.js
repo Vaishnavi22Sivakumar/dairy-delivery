@@ -313,3 +313,20 @@ describe('edge cases', () => {
     assert.equal(r.body.error.code, 'gateway_unavailable');
   });
 });
+
+describe('admin view', () => {
+  test('admin sees each order with its credit count and delivered webhooks', async () => {
+    const { rows: [a] } = await db.query(`INSERT INTO users (phone, name, role) VALUES ('9000000097', 'Admin', 'admin') RETURNING id, role`);
+    const orderId = await newOrder();
+    const p = attempt(orderId, 'captured');
+    await webhook('payment.captured', p, { eventId: 'evt_admin1' });
+    await call('POST', '/payments/recharge/verify', { body: checkoutSuccess(orderId, p.id) });
+    const r = await call('GET', '/admin/payments', { auth: signToken(a) });
+    assert.equal(r.status, 200);
+    const row = r.body.find((x) => x.orderId === orderId);
+    assert.equal(row.status, 'paid');
+    assert.equal(row.credits, 1);
+    assert.deepEqual(row.webhooks, ['payment.captured']);
+    assert.equal((await call('GET', '/admin/payments')).status, 403);
+  });
+});
