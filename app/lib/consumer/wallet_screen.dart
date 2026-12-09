@@ -176,12 +176,25 @@ class _RechargeSheet extends StatefulWidget {
 class _RechargeSheetState extends State<_RechargeSheet> {
   int _amount = 1000;
   Map? _preview;
+  Map? _upsell; // what a ₹2,000 recharge would earn, from the server
   bool _loading = false;
 
   @override
   void initState() {
     super.initState();
     _loadPreview();
+    _loadUpsell();
+  }
+
+  // Only advertise a bonus the server says this customer can still get
+  // (the offer may be switched off or already used).
+  Future<void> _loadUpsell() async {
+    try {
+      final p = await Api.instance.get('/payments/recharge/preview?amount=200000');
+      if (mounted) setState(() => _upsell = p as Map);
+    } on ApiException {
+      // no hint
+    }
   }
 
   // The saving is computed by the server and shown before payment.
@@ -223,8 +236,8 @@ class _RechargeSheetState extends State<_RechargeSheet> {
           else if (bonus > 0)
             Notice('${_preview!['offer']['name']}: you get ${rupees(_preview!['youGet'] as num)} for ${rupees(_amount * 100)}',
                 color: Colors.green, icon: Icons.card_giftcard)
-          else
-            const Notice('Recharge ₹2,000 or more to get ₹100 bonus credit (once).', color: Colors.blue),
+          else if (((_upsell?['bonus'] ?? 0) as num) > 0 && _amount < 2000)
+            Notice('${_upsell!['offer']['name']}: recharge ${rupees(200000)} or more to get ${rupees(_upsell!['bonus'] as num)} extra.', color: Colors.blue),
           const SizedBox(height: 12),
           FilledButton(
             onPressed: () => Navigator.pop(context, _amount),
