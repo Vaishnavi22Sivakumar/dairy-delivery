@@ -4,6 +4,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../core/ui.dart';
+import 'payment_status_screen.dart';
 import 'razorpay_pay.dart';
 import 'statement_screen.dart';
 
@@ -121,8 +122,21 @@ class WalletScreen extends StatelessWidget {
     );
   }
 
-  /// Recharge: pick amount -> server preview shows bonus -> Razorpay -> server verifies -> credited.
+  /// Recharge: pick amount -> server preview shows bonus -> server creates the
+  /// order -> Razorpay Checkout -> payment status screen, which asks the server
+  /// for the real result (the server asks Razorpay). Whatever Checkout says,
+  /// success, failure, back press, the app only shows what the server decides.
   Future<bool> _recharge(BuildContext context) async {
+    if (_recharging) return false; // double tap: one order at a time
+    _recharging = true;
+    try {
+      return await _rechargeFlow(context);
+    } finally {
+      _recharging = false;
+    }
+  }
+
+  Future<bool> _rechargeFlow(BuildContext context) async {
     final amountRupees = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
@@ -136,25 +150,22 @@ class WalletScreen extends StatelessWidget {
     }
     final order = await guard(context, () => api.post('/payments/recharge/order', {'amount': amountRupees * 100}));
     if (order == null || !context.mounted) return false;
-    try {
-      final paid = await RazorpayPayment.pay(
-        keyId: order['keyId'] as String,
-        orderId: order['orderId'] as String,
-        amount: order['amount'] as int,
-        phone: '${api.user?['phone'] ?? ''}',
-      );
-      if (!context.mounted) return false;
-      final r = await guard(context, () => api.post('/payments/recharge/verify', paid));
-      if (r == null || !context.mounted) return false;
-      final bonus = (r['bonus'] ?? 0) as num;
-      toast(context, 'Recharged ${rupees(amountRupees * 100)}${bonus > 0 ? ' + ${rupees(bonus)} bonus 🎉' : ''}');
-      return true;
-    } catch (e) {
-      if (context.mounted) toast(context, 'Payment not completed: $e', error: true);
-      return false;
-    }
+    final orderId = order['orderId'] as String;
+    // Remember it first: if the app is killed during Checkout, the next launch
+    // opens the status screen for this order.
+    await PendingPayment.save(orderId);
+    final outcome = await RazorpayPayment.pay(
+      keyId: order['keyId'] as String,
+      orderId: orderId,
+      amount: order['amount'] as int,
+      phone: '${api.user?['phone'] ?? ''}',
+    );
+    if (!context.mounted) return false;
+    return PendingPayment.open(context, orderId: orderId, checkoutSuccess: outcome.successPayload);
   }
 }
+
+bool _recharging = false;
 
 class _RechargeSheet extends StatefulWidget {
   const _RechargeSheet();

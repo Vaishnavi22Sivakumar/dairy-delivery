@@ -249,3 +249,27 @@ INSERT INTO settings (key, value) VALUES
   ('rider_lockout', '07:00'),
   ('low_balance_days', '2')
 ON CONFLICT (key) DO NOTHING;
+
+-- Razorpay payments: full status lifecycle so the app can resume a payment
+-- after it was killed. 'created' = waiting on the gateway (pending).
+-- Every status is decided by the server after asking Razorpay, never by the app.
+ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_status_check;
+ALTER TABLE payments ADD CONSTRAINT payments_status_check
+  CHECK (status IN ('created', 'paid', 'failed', 'cancelled', 'expired'));
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS failure_reason  TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS method          TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS updated_at      TIMESTAMPTZ NOT NULL DEFAULT now();
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS last_checked_at TIMESTAMPTZ;
+-- Set when the app has shown the final result to the user. Until then the app
+-- opens the payment status screen on launch.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS acknowledged_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS payments_customer_open_idx ON payments (customer_id, created_at DESC) WHERE acknowledged_at IS NULL;
+
+-- Razorpay webhook deliveries already processed (by x-razorpay-event-id), so a
+-- retried delivery is answered without doing the work twice.
+CREATE TABLE IF NOT EXISTS razorpay_events (
+  event_id    TEXT PRIMARY KEY,
+  event       TEXT NOT NULL,
+  order_id    TEXT,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

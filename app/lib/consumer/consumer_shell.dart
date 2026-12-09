@@ -4,6 +4,7 @@ import '../core/theme.dart';
 import 'account_screen.dart';
 import 'home_screen.dart';
 import 'orders_screen.dart';
+import 'payment_status_screen.dart';
 import 'plan_screen.dart';
 import 'wallet_screen.dart';
 
@@ -16,8 +17,19 @@ class ConsumerShell extends StatefulWidget {
 
 class _ConsumerShellState extends State<ConsumerShell> {
   int _tab = 0;
+  int _epoch = 0; // bumped to rebuild the current tab with fresh data
 
   void goTo(int tab) => setState(() => _tab = tab);
+
+  @override
+  void initState() {
+    super.initState();
+    // A payment left unfinished (app killed during Checkout) is shown first.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await PendingPayment.resumeIfAny(context);
+      if (mounted) setState(() => _epoch++);
+    });
+  }
 
   static const _items = [
     (Icons.home_outlined, Icons.home_rounded, 'Home'),
@@ -48,7 +60,7 @@ class _ConsumerShellState extends State<ConsumerShell> {
             opacity: a,
             child: SlideTransition(position: Tween(begin: const Offset(0, .025), end: Offset.zero).animate(a), child: c),
           ),
-          child: KeyedSubtree(key: ValueKey(_tab), child: pages[_tab]),
+          child: KeyedSubtree(key: ValueKey('$_tab-$_epoch'), child: pages[_tab]),
         ),
       ),
       bottomNavigationBar: SafeArea(

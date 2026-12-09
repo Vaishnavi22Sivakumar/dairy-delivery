@@ -79,7 +79,15 @@ Database changes go in `backend/db/schema.sql` written so they can run again saf
 
 1. **Database: Neon.** Create a project at neon.tech, then copy the connection string (`postgresql://...?sslmode=require`).
 2. **API: Render.** New → Blueprint → choose this repo. `render.yaml` sets everything up. Paste `DATABASE_URL` and the Razorpay test keys when asked. On first start the server creates the schema and seeds demo data if the database is empty.
-3. **Razorpay test mode.** Dashboard → switch to Test Mode → API Keys → generate. Put `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` on Render only. The app receives only the key id. Optional: add a webhook to `https://<render-url>/payments/webhook` for `payment.captured`, and set `RAZORPAY_WEBHOOK_SECRET`.
+3. **Razorpay test mode.** Dashboard → switch to Test Mode → API Keys → generate. Set these on Render only (never in the repo or the app; the app receives only the key id from the server):
+
+   | Variable | Value |
+   |---|---|
+   | `RAZORPAY_KEY_ID` | `rzp_test_...` key id |
+   | `RAZORPAY_KEY_SECRET` | the key secret |
+   | `RAZORPAY_WEBHOOK_SECRET` | any long random string you choose, the same one you type in the webhook below |
+
+   Then Dashboard (Test Mode) → Webhooks → Add: URL `https://<render-url>/payments/webhook`, the same secret, events `payment.captured`, `payment.failed`, `payment.authorized`, `order.paid`. The webhook is what credits the wallet when the app never comes back.
 
 Render's free tier sleeps after 15 minutes idle, so the first request can take about 50 seconds.
 
@@ -97,7 +105,19 @@ Render's free tier sleeps after 15 minutes idle, so the first request can take a
 
 **Safe wallet.** `services/wallet.js` is the only code that changes a balance. It locks the customer row, and every ledger line has a unique `idempotency_key` (`delivery:42`, `razorpay:order_X`, `admin:1:<request id>`, `milestone:7:30`). Money is stored as whole paise.
 
-**Razorpay.** The server creates the order, the app pays with Checkout, the server verifies `HMAC_SHA256(order_id|payment_id, secret)` and only then credits. The webhook does the same verification over the raw body. Both paths credit with the key `razorpay:<order_id>`, so a repeated callback can't credit twice.
+**Razorpay: the server decides, never the app.** The server creates the order, the app opens Checkout, and whatever Checkout says (success, failure, back press) the app opens a payment status screen that asks the server. The server checks the callback signature `HMAC_SHA256(order_id|payment_id, key_secret)`, then asks Razorpay's API for the order's payments and credits only a payment Razorpay reports as `captured`, for exactly the order's amount in INR (an `authorized` one is captured by the server first). The webhook (signature over the raw body with the webhook secret) does the same on its own. Every path credits with the wallet key `razorpay:<order_id>` under a row lock, so one order credits once. Webhook deliveries are also de-duplicated by `x-razorpay-event-id`.
+
+| Edge case | What happens |
+|---|---|
+| App killed during payment | The order id is saved on the phone before Checkout opens. Next launch opens the payment status screen first, which polls the server; the server asks Razorpay and settles it. If the phone has no record, `GET /payments/recharge/pending` returns any order whose result the user hasn't seen. |
+| Back press out of Checkout | Status screen asks the server. No payment attempt at Razorpay: cancelled. A UPI request still open: stays pending until the bank answers. |
+| Network lost when returning | The status screen keeps retrying with back-off and says it is offline. If the server can't reach Razorpay, the order stays pending (`gatewayUnreachable: true`). |
+| Duplicate credit | Wallet idempotency key `razorpay:<order_id>` (unique index) + `SELECT ... FOR UPDATE` on the payment row. Tested with verify, polls and webhooks fired in parallel. |
+| Late webhook after the app showed "failed" | The webhook still credits, and clears `acknowledged_at`, so the next launch shows "Payment successful" instead of the user never finding out. |
+| Payment stays pending | Polls for ~2 minutes, then says the bank hasn't confirmed and lets the user close; the screen returns on each launch until there is a result. With no attempt in progress an order expires after 20 minutes; an attempt Razorpay still shows as open is given up after 24 hours. |
+| Forged or replayed "success" from the app | A wrong signature is refused. A right signature with no captured payment at Razorpay credits nothing. A captured payment for a different amount is rejected. |
+
+Endpoints: `POST /payments/recharge/order`, `POST /payments/recharge/verify`, `GET /payments/recharge/:orderId/status`, `GET /payments/recharge/pending`, `POST /payments/recharge/:orderId/ack`, `POST /payments/webhook`. Tests: `backend/test/payments.test.js` (Razorpay's API replaced by an in-memory fake).
 
 **Offers (server-side only).**
 - `intro_price`: new subscribers pay ₹1 per milk packet for their first 7 deliveries. The saving is shown on tomorrow's order before it is charged and on each wallet line.
