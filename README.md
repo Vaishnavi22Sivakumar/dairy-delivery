@@ -169,8 +169,6 @@ Amounts in the API are paise (₹60 = 6000). Exception: admin product prices, ma
 
 ## Business questions
 
-*Draft answers, to be finalised.*
-
 **1. "Skip tomorrow" at 8:05 PM.**
 Refuse it, clearly: "Tomorrow's order locked at 8:00 PM and is already being packed. You can skip from the day after." Offer a one-tap "Skip day after tomorrow" button instead. We don't silently skip the day after, because the customer asked for tomorrow and would be surprised to get milk then and nothing the next day. We don't honour it either: at 8:00 PM the demand sheet goes to procurement, so a late skip means milk packed for nobody. A firm, well-explained cutoff is fairer than exceptions. If late skips are common, the fix is a reminder notification at 7:30 PM, not a softer cutoff.
 
