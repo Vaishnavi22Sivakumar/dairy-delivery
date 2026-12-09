@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/ui.dart';
+import '../core/theme.dart';
 import 'actions.dart';
 
 class PlanScreen extends StatelessWidget {
@@ -28,7 +29,14 @@ class PlanScreen extends StatelessWidget {
         final subs = (d['subs'] as List).cast<Map>();
         final pauses = (d['pauses'] as List).cast<Map>();
         final addons = (d['addons'] as List).cast<Map>();
-        return ListView(children: [
+        return ListView(padding: safePad(context, const EdgeInsets.only(bottom: 16)), children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('My plan', style: Brand.display(28)),
+              const Text('What arrives each morning, and when it pauses', style: TextStyle(color: Brand.muted, fontSize: 13)),
+            ]),
+          ),
           Section('Subscriptions',
               trailing: FilledButton.icon(
                 icon: const Icon(Icons.add),
@@ -38,12 +46,23 @@ class PlanScreen extends StatelessWidget {
                   if (created == true) reload();
                 },
               )),
-          if (subs.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('No subscriptions yet. Tap New to start.')),
+          if (subs.isEmpty)
+            EmptyState(
+              compact: true,
+              art: EmptyArt.bottle,
+              title: 'No milk planned yet',
+              message: 'Pick a product and how often you want it. Your first delivery can be as soon as tomorrow morning.',
+              action: 'Start a plan',
+              onAction: () async {
+                final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const NewSubscriptionScreen()));
+                if (created == true) reload();
+              },
+            ),
           for (final s in subs)
             Card(
               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.local_drink)),
+                leading: Container(width: 44, height: 44, decoration: BoxDecoration(color: Brand.sky, borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.local_drink, color: Brand.blue)),
                 title: Text('${s['quantity']} × ${s['product_name']} (${s['unit']})'),
                 subtitle: Text('${_freq(s)} · from ${prettyDate(s['start_date'] as String)}'
                     '${s['end_date'] != null ? ' to ${prettyDate(s['end_date'] as String)}' : ''}\n${rupees(s['price'] as num)} each'),
@@ -70,7 +89,7 @@ class PlanScreen extends StatelessWidget {
               ),
             ),
           const Section('Skips and vacations'),
-          if (pauses.isEmpty) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('None planned.')),
+          if (pauses.isEmpty) const Notice('Going away? Use Vacation on the Home screen. Deliveries and charges pause, and your streak is frozen, not broken.', color: Colors.blue, icon: Icons.beach_access_outlined),
           for (final p in pauses)
             ListTile(
               leading: Icon(p['kind'] == 'vacation' ? Icons.beach_access : Icons.event_busy),
@@ -89,7 +108,7 @@ class PlanScreen extends StatelessWidget {
               ),
             ),
           const Section('Upcoming extras'),
-          if (addons.isEmpty) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('No extras.')),
+          if (addons.isEmpty) const Notice('Need curd or paneer once? Tap Add extra on Home. It comes with your next delivery.', color: Colors.green, icon: Icons.add_shopping_cart),
           for (final a in addons)
             ListTile(
               leading: const Icon(Icons.add_shopping_cart),
@@ -180,7 +199,7 @@ class _NewSubscriptionScreenState extends State<NewSubscriptionScreen> {
       appBar: AppBar(title: const Text('New subscription')),
       body: Loader<List>(
         load: () async => (await Api.instance.get('/me/products')) as List,
-        builder: (context, products, _) => ListView(padding: const EdgeInsets.all(16), children: [
+        builder: (context, products, _) => ListView(padding: safePad(context, const EdgeInsets.all(16)), children: [
           const Text('Product', style: TextStyle(fontWeight: FontWeight.bold)),
           RadioGroup<Map>(
             groupValue: _product,

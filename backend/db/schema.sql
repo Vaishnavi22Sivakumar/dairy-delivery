@@ -211,8 +211,65 @@ CREATE TABLE IF NOT EXISTS device_tokens (
   PRIMARY KEY (user_id, token)
 );
 
+-- ---------- Added after launch (safe to re-run on an existing database) ----------
+
+-- Cash on delivery. 'cod' customers are not skipped for low balance: each delivery
+-- is still debited from the wallet (it can go below zero = money owed) and the
+-- cash the rider collects is credited back, so the wallet shows what is due.
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS payment_mode TEXT NOT NULL DEFAULT 'wallet';
+DO $$ BEGIN
+  ALTER TABLE customers ADD CONSTRAINT customers_payment_mode_chk CHECK (payment_mode IN ('wallet', 'cod'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Cash the rider took at this stop (paise). Credited once via wallet key 'cash:<delivery id>'.
+ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS cash_collected BIGINT NOT NULL DEFAULT 0;
+
+-- Customer complaints about one delivery. The photo is a small compressed JPEG/PNG
+-- kept in Postgres (bytea) so there is no file storage to run. One complaint per delivery.
+CREATE TABLE IF NOT EXISTS complaints (
+  id              SERIAL PRIMARY KEY,
+  customer_id     INT NOT NULL REFERENCES customers(user_id),
+  delivery_id     INT NOT NULL REFERENCES deliveries(id),
+  type            TEXT NOT NULL CHECK (type IN ('spoilt', 'leaked', 'missed', 'other')),
+  description     TEXT NOT NULL DEFAULT '',
+  photo           BYTEA,
+  photo_mime      TEXT,
+  status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'rejected')),
+  refund_amount   BIGINT NOT NULL DEFAULT 0,   -- paise credited to the wallet on resolve
+  resolution_note TEXT,
+  resolved_by     INT REFERENCES users(id),
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  resolved_at     TIMESTAMPTZ,
+  UNIQUE (customer_id, delivery_id)
+);
+CREATE INDEX IF NOT EXISTS complaints_status_idx ON complaints(status, created_at DESC);
+
 INSERT INTO settings (key, value) VALUES
   ('order_cutoff', '20:00'),
   ('rider_lockout', '07:00'),
   ('low_balance_days', '2')
 ON CONFLICT (key) DO NOTHING;
+
+-- Razorpay payments: full status lifecycle so the app can resume a payment
+-- after it was killed. 'created' = waiting on the gateway (pending).
+-- Every status is decided by the server after asking Razorpay, never by the app.
+ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_status_check;
+ALTER TABLE payments ADD CONSTRAINT payments_status_check
+  CHECK (status IN ('created', 'paid', 'failed', 'cancelled', 'expired'));
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS failure_reason  TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS method          TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS updated_at      TIMESTAMPTZ NOT NULL DEFAULT now();
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS last_checked_at TIMESTAMPTZ;
+-- Set when the app has shown the final result to the user. Until then the app
+-- opens the payment status screen on launch.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS acknowledged_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS payments_customer_open_idx ON payments (customer_id, created_at DESC) WHERE acknowledged_at IS NULL;
+
+-- Razorpay webhook deliveries already processed (by x-razorpay-event-id), so a
+-- retried delivery is answered without doing the work twice.
+CREATE TABLE IF NOT EXISTS razorpay_events (
+  event_id    TEXT PRIMARY KEY,
+  event       TEXT NOT NULL,
+  order_id    TEXT,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

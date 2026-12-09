@@ -19,7 +19,7 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Loader<Map>(
       load: () async => (await Api.instance.get('/admin/settings')) as Map,
-      builder: (context, s, reload) => ListView(padding: const EdgeInsets.all(12), children: [
+      builder: (context, s, reload) => ListView(padding: safePad(context, const EdgeInsets.all(12)), children: [
         Card(
           child: ListTile(
             leading: const Icon(Icons.lock_clock),

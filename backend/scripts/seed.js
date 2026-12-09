@@ -93,7 +93,11 @@ async function seed() {
 
   // Opening wallet recharges (dated before the history window).
   const opening = time.istInstant(time.addDays(today, -8), '09:00');
+  // Customer 19 (9100000019) pays cash on delivery: no recharge, the rider collects cash.
+  const COD = 18;
+  await q(`UPDATE customers SET payment_mode = 'cod' WHERE user_id = $1`, [customers[COD]]);
   for (let i = 0; i < 20; i += 1) {
+    if (i === COD) continue;
     // Customer 4 is deliberately low on balance to show the warning.
     const amount = i === 3 ? 27500 : (i === 19 ? 50000 : 150000 + (i % 5) * 50000);
     await db.withTransaction((client) => applyWalletTx(client, {
@@ -138,6 +142,16 @@ async function seed() {
           customerId: c, amount: -amount, type: 'delivery', description: `Delivery on ${date}`, key: `delivery:${d.id}`,
         }));
         await q('UPDATE wallet_transactions SET created_at = $2 WHERE idempotency_key = $1', [`delivery:${d.id}`, eventAt]);
+        // COD customer pays the rider every other day for two days of milk.
+        if (i === COD && back % 2 === 0) {
+          const cash = amount * 2;
+          await db.withTransaction((client) => applyWalletTx(client, {
+            customerId: c, amount: cash, type: 'cash', description: `Cash paid to rider on ${date}`, key: `cash:${d.id}`,
+            meta: { delivery_id: d.id },
+          }));
+          await q('UPDATE wallet_transactions SET created_at = $2 WHERE idempotency_key = $1', [`cash:${d.id}`, eventAt]);
+          await q('UPDATE deliveries SET cash_collected = $2 WHERE id = $1', [d.id, cash]);
+        }
       }
     }
     await q('INSERT INTO locked_days (delivery_date, swept_at) VALUES ($1, now())', [date]);
@@ -155,7 +169,44 @@ async function seed() {
     }
   }
 
+  // Two open complaints for the admin queue: a spoilt packet with a photo, and a missed delivery.
+  const yesterday = time.addDays(today, -1);
+  const complaintOn = async (c, type, description, photo) => {
+    const { rows: [d] } = await q(`SELECT id FROM deliveries WHERE customer_id = $1 AND delivery_date = $2 AND status = 'delivered'`, [c, yesterday]);
+    if (d) {
+      await q(`INSERT INTO complaints (customer_id, delivery_id, type, description, photo, photo_mime) VALUES ($1, $2, $3, $4, $5, $6)`,
+        [c, d.id, type, description, photo, photo ? 'image/png' : null]);
+    }
+  };
+  await complaintOn(customers[1], 'spoilt', 'Milk smelled sour when I boiled it.', samplePhoto());
+  await complaintOn(customers[6], 'missed', 'App says delivered but nothing was at the door.', null);
+
   console.log(`Seeded for ${today} (IST). Logins: admin 9000000001, riders 9000000011 / 9000000012, customers 9100000001-9100000020. OTP 123456.`);
+}
+
+/** A small placeholder PNG (milk-white circle on blue) so the seeded complaint has a photo. */
+function samplePhoto() {
+  const zlib = require('zlib');
+  const W = 96;
+  const raw = Buffer.alloc((W * 3 + 1) * W);
+  for (let y = 0; y < W; y += 1) {
+    raw[y * (W * 3 + 1)] = 0;
+    for (let x = 0; x < W; x += 1) {
+      const inside = (x - 48) ** 2 + (y - 48) ** 2 < 30 ** 2;
+      const o = y * (W * 3 + 1) + 1 + x * 3;
+      [raw[o], raw[o + 1], raw[o + 2]] = inside ? [245, 240, 225] : [63, 81, 181];
+    }
+  }
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type), data]);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td));
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(W, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 if (require.main === module) {

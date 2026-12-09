@@ -47,6 +47,10 @@ class Api {
     await prefs.setString('user', jsonEncode(u));
   }
 
+  /// Small one-off device flags (onboarding seen, tips shown).
+  Future<bool> flag(String key) async => (await SharedPreferences.getInstance()).getBool('flag_$key') ?? false;
+  Future<void> setFlag(String key) async => (await SharedPreferences.getInstance()).setBool('flag_$key', true);
+
   Future<void> logout() async {
     token = null;
     user = null;

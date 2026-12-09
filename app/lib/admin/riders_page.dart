@@ -19,7 +19,7 @@ class RidersPage extends StatelessWidget {
       builder: (context, d, reload) {
         final riders = (d['riders'] as List).cast<Map>();
         final customers = (d['customers'] as List).cast<Map>();
-        return ListView(padding: const EdgeInsets.all(12), children: [
+        return ListView(padding: safePad(context, const EdgeInsets.all(12)), children: [
           Align(
             alignment: Alignment.centerLeft,
             child: FilledButton.icon(

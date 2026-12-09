@@ -16,7 +16,7 @@ class OffersPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Loader<List>(
       load: () async => (await Api.instance.get('/admin/offers')) as List,
-      builder: (context, list, reload) => ListView(padding: const EdgeInsets.all(12), children: [
+      builder: (context, list, reload) => ListView(padding: safePad(context, const EdgeInsets.all(12)), children: [
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton.icon(
@@ -110,7 +110,7 @@ class _OfferFormState extends State<OfferForm> {
     final intro = _type == 'intro_price';
     return Scaffold(
       appBar: AppBar(title: Text(widget.offer == null ? 'New offer' : 'Edit offer'), actions: [TextButton(onPressed: _save, child: const Text('Save'))]),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: ListView(padding: safePad(context, const EdgeInsets.all(16)), children: [
         SegmentedButton<String>(
           segments: const [
             ButtonSegment(value: 'recharge_bonus', label: Text('Recharge bonus')),

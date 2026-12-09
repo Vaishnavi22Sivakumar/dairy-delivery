@@ -29,11 +29,21 @@ android {
         versionName = flutter.versionName
     }
 
+    // A fixed demo key, committed on purpose, so every CI build is signed the
+    // same way and a new APK installs over the old one ("package conflicts"
+    // otherwise). A real app keeps its key in CI secrets, never in the repo.
+    signingConfigs {
+        create("demo") {
+            storeFile = file("demo-signing.jks")
+            storePassword = "worlidemo"
+            keyAlias = "worli"
+            keyPassword = "worlidemo"
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("demo")
             // Keep Razorpay's classes when R8 shrinks the release build.
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

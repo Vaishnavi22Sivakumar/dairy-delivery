@@ -32,3 +32,12 @@ String istDate(DateTime instant) {
 String humanize(String? code) => (code ?? '').replaceAll('_', ' ');
 
 const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/// '20:00' -> '8 PM', '19:30' -> '7:30 PM'.
+String clock12(String hhmm) {
+  final p = hhmm.split(':');
+  final h = int.tryParse(p[0]) ?? 0;
+  final m = p.length > 1 ? int.tryParse(p[1]) ?? 0 : 0;
+  final h12 = h % 12 == 0 ? 12 : h % 12;
+  return '$h12${m == 0 ? '' : ':${m.toString().padLeft(2, '0')}'} ${h < 12 ? 'AM' : 'PM'}';
+}

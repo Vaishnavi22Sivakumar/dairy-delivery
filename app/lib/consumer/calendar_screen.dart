@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
+import '../core/theme.dart';
 import '../core/ui.dart';
 
 /// Month view: each day delivered, skipped, not delivered, or scheduled.
@@ -11,12 +12,12 @@ class CalendarScreen extends StatefulWidget {
   State<CalendarScreen> createState() => _CalendarScreenState();
 }
 
-const _colors = {
-  'delivered': Colors.green,
-  'not_delivered': Colors.red,
-  'skipped': Colors.grey,
-  'pending': Colors.blue,
-  'scheduled': Colors.lightBlue,
+const _colors = <String, Color>{
+  'delivered': Brand.green,
+  'not_delivered': Brand.red,
+  'skipped': Brand.amber,
+  'pending': Brand.blue,
+  'scheduled': Color(0xFF7FA6EE),
 };
 const _labels = {
   'delivered': 'Delivered',
@@ -45,7 +46,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         final days = (data['days'] as List).cast<Map>();
         final first = DateTime.parse(days.first['date'] as String);
         final lead = first.weekday % 7; // Sunday first
-        return ListView(padding: const EdgeInsets.all(12), children: [
+        return ListView(padding: safePad(context, const EdgeInsets.all(12)), children: [
           Row(children: [
             IconButton(onPressed: () => setState(() => _month = _shift(-1)), icon: const Icon(Icons.chevron_left)),
             Expanded(
@@ -65,7 +66,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             physics: const NeverScrollableScrollPhysics(),
             children: [
               for (var i = 0; i < lead; i++) const SizedBox(),
-              for (final d in days) _DayCell(day: d),
+              for (final (i, d) in days.indexed) FadeIn(index: i ~/ 3, dy: 8, child: _DayCell(day: d)),
             ],
           ),
           const SizedBox(height: 12),
@@ -97,9 +98,9 @@ class _DayCell extends StatelessWidget {
         decoration: BoxDecoration(
           color: color?.withValues(alpha: 0.18),
           border: color == null ? null : Border.all(color: color, width: 1.5),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(12),
         ),
-        child: Center(child: Text('${int.parse((day['date'] as String).substring(8))}')),
+        child: Center(child: Text('${int.parse((day['date'] as String).substring(8))}', style: TextStyle(fontWeight: FontWeight.w700, color: color ?? Brand.muted))),
       ),
     );
   }
